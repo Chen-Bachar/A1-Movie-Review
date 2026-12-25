@@ -1,9 +1,9 @@
 import { app } from './app';
 import { connectDatabase, disconnectDatabase } from './config/database';
-import { loadEnv } from './config/env';
+import { getEnv } from './config/env';
 
 async function start(): Promise<void> {
-  const env = loadEnv();
+  const env = getEnv();
   await connectDatabase(env.MONGODB_URI);
 
   const server = app.listen(env.PORT, (error) => {

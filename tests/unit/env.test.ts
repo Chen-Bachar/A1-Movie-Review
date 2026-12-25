@@ -1,4 +1,4 @@
-import { parseEnv } from '../../src/config/env';
+import { getEnv, parseEnv } from '../../src/config/env';
 
 const validEnv = {
   MONGODB_URI: 'mongodb://localhost:27017/movie-reviews',
@@ -46,5 +46,12 @@ describe('parseEnv', () => {
     } catch (error) {
       expect((error as Error).message).not.toContain('short-secret');
     }
+  });
+});
+
+describe('getEnv', () => {
+  it('reads the process environment once', () => {
+    expect(getEnv().NODE_ENV).toBe('test');
+    expect(getEnv()).toBe(getEnv());
   });
 });

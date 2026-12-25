@@ -62,4 +62,50 @@ describe('Swagger', () => {
       },
     });
   });
+
+  it('has a schema for every request and response', async () => {
+    const res = await request(app).get('/api-docs.json');
+    const { components } = res.body as {
+      components: Record<'schemas' | 'responses' | 'parameters', object>;
+    };
+
+    expect(Object.keys(components.schemas).sort()).toEqual([
+      'CreateMovieRequest',
+      'CreateReviewRequest',
+      'Error',
+      'LoginRequest',
+      'Movie',
+      'PaginationMeta',
+      'RegisterRequest',
+      'Review',
+      'UpdateMovieRequest',
+      'UpdateReviewRequest',
+      'User',
+      'UserSummary',
+    ]);
+    expect(Object.keys(components.responses).sort()).toEqual([
+      'BadRequest',
+      'Conflict',
+      'Forbidden',
+      'InternalError',
+      'NotFound',
+      'Unauthorized',
+    ]);
+    expect(Object.keys(components.parameters).sort()).toEqual([
+      'Limit',
+      'MovieId',
+      'Page',
+      'ReviewId',
+    ]);
+  });
+
+  it('only refers to parts that exist', async () => {
+    const res = await request(app).get('/api-docs.json');
+    const refs = [...res.text.matchAll(/"\$ref":"#\/([^"]+)"/g)].map((match) => match[1]!);
+
+    expect(refs.length).toBeGreaterThan(0);
+    for (const ref of refs) {
+      expect(res.body).toHaveProperty(ref.split('/'));
+    }
+  });
 });
