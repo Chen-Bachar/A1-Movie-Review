@@ -22,6 +22,12 @@ function toAppError(error: unknown): AppError {
   if (isBodyParserError(error)) {
     return new AppError(400, 'INVALID_BODY', 'Request body must be valid JSON of at most 100 KB');
   }
+  // Express throws this for broken URL encoding, such as `/movies/%ZZ`.
+  if (error instanceof URIError) {
+    return new AppError(400, 'VALIDATION_ERROR', 'Request validation failed', [
+      { field: 'path', message: 'URL is not correctly encoded' },
+    ]);
+  }
   return new AppError(500, 'INTERNAL_ERROR', 'Something went wrong');
 }
 

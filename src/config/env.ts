@@ -31,8 +31,13 @@ export function parseEnv(source: NodeJS.ProcessEnv): Env {
   throw new Error(`Invalid environment variables:\n${problems.join('\n')}`);
 }
 
-/** Reads `.env` and the process environment. */
-export function loadEnv(): Env {
-  dotenv.config({ quiet: true });
-  return parseEnv(process.env);
+let env: Env | undefined;
+
+/** Reads `.env` and the process environment on the first call, then reuses the result. */
+export function getEnv(): Env {
+  if (!env) {
+    dotenv.config({ quiet: true });
+    env = parseEnv(process.env);
+  }
+  return env;
 }
