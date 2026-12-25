@@ -48,6 +48,20 @@ describe('errorHandler', () => {
     },
   );
 
+  it('returns 400 for a URL that cannot be decoded', () => {
+    const { res } = handle(new URIError("Failed to decode param '%ZZ'"));
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Request validation failed',
+        details: [{ field: 'path', message: 'URL is not correctly encoded' }],
+      },
+    });
+    expect(log).not.toHaveBeenCalled();
+  });
+
   it('leaves the response to Express when it has already started', () => {
     const error = new Error('too late');
     const { res, next } = handle(error, true);
