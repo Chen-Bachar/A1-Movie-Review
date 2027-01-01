@@ -13,4 +13,10 @@ const reviewFields = {
 
 export const createReviewSchema = z.strictObject(reviewFields);
 
+export const updateReviewSchema = z
+  .strictObject(reviewFields)
+  .partial()
+  .refine((changes) => Object.keys(changes).length > 0, 'Send at least one field to update');
+
 export type CreateReviewInput = z.infer<typeof createReviewSchema>;
+export type UpdateReviewInput = z.infer<typeof updateReviewSchema>;
