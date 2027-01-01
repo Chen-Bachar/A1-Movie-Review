@@ -1,6 +1,11 @@
 import { mongo, Types } from 'mongoose';
 import { User } from '../../src/models/user.model';
-import { getCurrentUser, login, register } from '../../src/services/auth.service';
+import {
+  getCurrentUser,
+  login,
+  register,
+  updateCurrentUser,
+} from '../../src/services/auth.service';
 import { verifyToken } from '../../src/utils/jwt';
 import { hashPassword, verifyPassword } from '../../src/utils/password';
 
@@ -93,6 +98,78 @@ describe('getCurrentUser', () => {
     await expect(getCurrentUser('676c0a1f2b3c4d5e6f708091')).rejects.toMatchObject({
       status: 401,
       code: 'UNAUTHORIZED',
+    });
+  });
+});
+
+describe('updateCurrentUser', () => {
+  const newPassword = 'new-correct-horse';
+
+  /** Replaces `User.findById(...).select(...)` and the user's `save()`. */
+  function mockFindById(user: ReturnType<typeof buildUser> | null) {
+    const select = jest.fn().mockResolvedValue(user);
+    jest.spyOn(User, 'findById').mockReturnValue({ select } as never);
+    return jest.spyOn(User.prototype, 'save').mockResolvedValue(user);
+  }
+
+  it('changes only the fields that were sent', async () => {
+    const user = buildUser();
+    const save = mockFindById(user);
+
+    const result = await updateCurrentUser(user.id, { username: 'dana_k' });
+
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ username: 'dana_k', email: input.email });
+    expect(user.passwordHash).toBe('hash');
+  });
+
+  it('saves a new hash, never the password, when the current password is right', async () => {
+    const user = buildUser(await hashPassword(input.password));
+    const save = mockFindById(user);
+
+    const result = await updateCurrentUser(user.id, {
+      password: newPassword,
+      currentPassword: input.password,
+    });
+
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(await verifyPassword(newPassword, user.passwordHash)).toBe(true);
+    expect(JSON.stringify(user)).not.toContain(newPassword);
+    expect(result).not.toHaveProperty('passwordHash');
+  });
+
+  it('gives 401 and saves nothing when the current password is wrong', async () => {
+    const user = buildUser(await hashPassword(input.password));
+    const save = mockFindById(user);
+
+    await expect(
+      updateCurrentUser(user.id, {
+        username: 'dana_k',
+        password: newPassword,
+        currentPassword: 'wrong-password',
+      }),
+    ).rejects.toMatchObject({ status: 401, code: 'INVALID_CREDENTIALS' });
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('gives 401 when the user no longer exists', async () => {
+    mockFindById(null);
+
+    await expect(
+      updateCurrentUser('676c0a1f2b3c4d5e6f708091', { username: 'dana_k' }),
+    ).rejects.toMatchObject({ status: 401, code: 'UNAUTHORIZED' });
+  });
+
+  it.each([
+    ['username', 'USERNAME_TAKEN'],
+    ['email', 'EMAIL_TAKEN'],
+  ])('turns a duplicate %s into 409 %s', async (field, code) => {
+    const user = buildUser();
+    mockFindById(user).mockRejectedValue(duplicateKeyError(field));
+
+    await expect(updateCurrentUser(user.id, { username: 'dana_k' })).rejects.toMatchObject({
+      status: 409,
+      code,
     });
   });
 });
