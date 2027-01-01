@@ -807,9 +807,9 @@ Suggested build order: setup and error handling, authentication, movies, reviews
 | U-3 | `authenticate`: sets `req.user` for a valid token; gives 401 for a missing header, wrong scheme or bad token |
 | U-4 | `validate`: passes on converted data; reports each invalid field |
 | U-5 | Error middleware: formats `AppError`; hides details of unexpected errors |
-| U-6 | Movie validator: required fields, negative or future years, unknown or repeated genres, unknown fields |
+| U-6 | Movie validator: test each required field missing/empty individually (title, releaseYear, genre, director); test each field's type and length/range limits individually (title 1–200, releaseYear 1 to the current year, genre 1–5 unique allowed values, director 1–100, cast 0–50 items of 1–100, description 0–2000); reject unknown fields |
 | U-7 | Movie `PATCH` validator: rejects an empty body; does not add defaults |
-| U-8 | Review validator: rejects ratings 0, 6, 3.5 and `"5"`; rejects blank content |
+| U-8 | Review validator: test missing rating and missing content individually; reject invalid ratings (0, 6, 3.5, `"5"`); reject blank/whitespace-only content and content over 2000 characters |
 | U-9 | Query validator: applies defaults; rejects limit 101, page 0, `yearFrom` > `yearTo` and repeated parameters |
 | U-10 | Movie service: creator and admin may update and delete; another user gets 403; missing movie gives 404 |
 | U-11 | Review service: only the author may update; an admin gets 403 |
