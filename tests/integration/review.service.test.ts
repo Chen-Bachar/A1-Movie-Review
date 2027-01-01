@@ -1,6 +1,11 @@
 import { Movie } from '../../src/models/movie.model';
 import { Review } from '../../src/models/review.model';
-import { createReview, listReviews } from '../../src/services/review.service';
+import {
+  createReview,
+  deleteReview,
+  listReviews,
+  updateReview,
+} from '../../src/services/review.service';
 import * as builders from '../helpers/builders';
 import { clearTestDatabase, startTestDatabase, stopTestDatabase } from '../helpers/database';
 
@@ -137,5 +142,53 @@ describe('listReviews', () => {
       [],
     ]);
     for (const { meta } of pages) expect(meta).toMatchObject({ total: 5, totalPages: 3 });
+  });
+});
+
+describe('updateReview', () => {
+  it('changes only the fields sent, and leaves other reviews alone', async () => {
+    const review = await builders.createReview({ rating: 2, content: 'Too slow.' });
+    const other = await builders.createReview();
+    const author = { id: review.user.toString(), role: 'user' } as const;
+
+    expect(await updateReview(review.id, { rating: 4 }, author)).toMatchObject({
+      rating: 4,
+      content: 'Too slow.',
+    });
+
+    expect(await Review.findById(review.id).lean()).toEqual({
+      ...review.toObject(),
+      rating: 4,
+      updatedAt: expect.any(Date) as Date,
+    });
+    expect(await Review.findById(other.id).lean()).toEqual(other.toObject());
+  });
+
+  it('gives 404 and does not recreate a review that is deleted during the update', async () => {
+    const review = await builders.createReview();
+    const author = { id: review.user.toString(), role: 'user' } as const;
+
+    // Deletes the review at the exact point between the permission check and the update.
+    jest.spyOn(Review, 'findById').mockImplementation((async () => {
+      await Review.deleteOne({ _id: review._id });
+      return review;
+    }) as never);
+
+    await expect(updateReview(review.id, { rating: 1 }, author)).rejects.toMatchObject({
+      status: 404,
+      code: 'REVIEW_NOT_FOUND',
+    });
+    expect(await Review.countDocuments()).toBe(0);
+  });
+});
+
+describe('deleteReview', () => {
+  it('deletes only this review', async () => {
+    const review = await builders.createReview();
+    const other = await builders.createReview({ movie: review.movie });
+
+    await deleteReview(review.id, { id: review.user.toString(), role: 'user' });
+
+    expect((await Review.find()).map(({ id }) => id)).toEqual([other.id]);
   });
 });
