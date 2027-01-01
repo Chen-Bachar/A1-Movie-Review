@@ -1,7 +1,7 @@
 import { mongo, Types } from 'mongoose';
 import type { Role } from '../../src/constants/roles';
 import { Movie } from '../../src/models/movie.model';
-import { createMovie, getMovie, updateMovie } from '../../src/services/movie.service';
+import { createMovie, getMovie, listMovies, updateMovie } from '../../src/services/movie.service';
 
 const movieId = '676c0b2f2b3c4d5e6f708092';
 const creatorId = '676c0a1f2b3c4d5e6f708091';
@@ -159,5 +159,87 @@ describe('updateMovie', () => {
     await expect(updateMovie(movieId, changes, { id: creatorId, role: 'user' })).rejects.toBe(
       error,
     );
+  });
+});
+
+describe('listMovies', () => {
+  const query = { page: 1, limit: 10, sortBy: 'createdAt' as const, order: 'desc' as const };
+
+  function mockList(movies: unknown[] = [movieWithRatings], total = movies.length) {
+    jest.spyOn(Movie, 'populate').mockResolvedValue(movies as never);
+    const result = { movies, total: total > 0 ? [{ count: total }] : [] };
+    const collation = jest.fn().mockResolvedValue([result]);
+    const aggregate = jest.spyOn(Movie, 'aggregate').mockReturnValue({ collation } as never);
+    const stages = () => aggregate.mock.calls[0]?.[0] as unknown as Record<string, unknown>[];
+    return { collation, stages };
+  }
+
+  /** The stages that cut out one page, from inside `$facet`. */
+  function pageStages(stages: Record<string, unknown>[]) {
+    const facet = stages.at(-1)?.$facet as { movies: unknown[]; total: unknown[] };
+    return facet.movies;
+  }
+
+  it('returns the page of movies with the total of all matches', async () => {
+    mockList([movieWithRatings], 42);
+
+    await expect(listMovies(query)).resolves.toEqual({ movies: [movieWithRatings], total: 42 });
+  });
+
+  it('returns a total of 0 when nothing matches', async () => {
+    mockList([]);
+
+    await expect(listMovies(query)).resolves.toEqual({ movies: [], total: 0 });
+  });
+
+  it('sorts with ties broken by _id in the same direction, ignoring letter case', async () => {
+    const { collation, stages } = mockList();
+
+    await listMovies({ ...query, sortBy: 'title', order: 'asc', page: 3, limit: 5 });
+
+    expect(pageStages(stages())).toEqual([
+      { $sort: { title: 1, _id: 1 } },
+      { $skip: 10 },
+      { $limit: 5 },
+    ]);
+    expect(collation).toHaveBeenCalledWith({ locale: 'en', strength: 2 });
+  });
+
+  it('combines the filters and matches search text literally', async () => {
+    const { stages } = mockList();
+
+    await listMovies({
+      ...query,
+      title: '.*',
+      genre: 'Drama',
+      director: '(',
+      cast: 'Amy',
+      yearFrom: 2010,
+      yearTo: 2020,
+    });
+
+    expect(stages()[0]).toEqual({
+      $match: {
+        title: /\.\*/i,
+        genre: 'Drama',
+        director: /\(/i,
+        cast: /Amy/i,
+        releaseYear: { $gte: 2010, $lte: 2020 },
+      },
+    });
+  });
+
+  it('filters by minRating after the rating is calculated and rounded', async () => {
+    const { stages } = mockList();
+
+    await listMovies({ ...query, minRating: 4 });
+
+    const pipeline = stages();
+    const ratingAt = pipeline.findIndex((stage) => '$set' in stage);
+    const filterAt = pipeline.findIndex(
+      (stage) => JSON.stringify(stage) === '{"$match":{"averageRating":{"$gte":4}}}',
+    );
+    expect(ratingAt).toBeGreaterThan(-1);
+    expect(filterAt).toBeGreaterThan(ratingAt);
   });
 });

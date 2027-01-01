@@ -82,6 +82,39 @@ describe('POST /api/v1/movies', () => {
   });
 });
 
+describe('GET /api/v1/movies', () => {
+  it('shows a guest a page of movies with the total of all matches, and never an email', async () => {
+    for (let index = 0; index < 3; index += 1) await createMovie({ genre: ['War'] });
+    await createMovie({ genre: ['Comedy'] });
+
+    const res = await request(app).get('/api/v1/movies?genre=War&limit=2');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ meta: { page: 1, limit: 2, total: 3, totalPages: 2 } });
+    expect((res.body as { data: unknown[] }).data).toHaveLength(2);
+    expect(res.text).not.toMatch(/email|@example\.com|passwordHash|_id|__v/);
+  });
+
+  it('returns an empty list with zero totals when nothing matches', async () => {
+    const res = await request(app).get('/api/v1/movies?title=nothing');
+
+    expect(res.body).toEqual({ data: [], meta: { page: 1, limit: 10, total: 0, totalPages: 0 } });
+  });
+
+  it('ignores an invalid token', async () => {
+    const res = await request(app).get('/api/v1/movies').set('Authorization', 'Bearer nonsense');
+
+    expect(res.status).toBe(200);
+  });
+
+  it.each(['limit=101', 'genre=Drama&genre=War', 'yearFrom=2020&yearTo=2010', 'unknown=1'])(
+    'returns 400 for ?%s',
+    async (query) => {
+      expectError(await request(app).get(`/api/v1/movies?${query}`), 400, 'VALIDATION_ERROR');
+    },
+  );
+});
+
 describe('GET /api/v1/movies/:movieId', () => {
   it('shows a guest the movie with its ratings, and never an email', async () => {
     const movie = await createMovie();
@@ -195,6 +228,7 @@ describe('PATCH /api/v1/movies/:movieId', () => {
 
 describe('Swagger', () => {
   it.each([
+    ['/movies', 'get', ['200', '400', '500']],
     ['/movies', 'post', ['201', '400', '401', '409', '500']],
     ['/movies/{movieId}', 'get', ['200', '400', '404', '500']],
     ['/movies/{movieId}', 'patch', ['200', '400', '401', '403', '404', '409', '500']],

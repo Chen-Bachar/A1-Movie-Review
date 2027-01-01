@@ -1,7 +1,8 @@
 import { Types } from 'mongoose';
 import { Movie } from '../../src/models/movie.model';
 import { Review } from '../../src/models/review.model';
-import { createMovie, getMovie, updateMovie } from '../../src/services/movie.service';
+import { createMovie, getMovie, listMovies, updateMovie } from '../../src/services/movie.service';
+import { listMoviesQuerySchema } from '../../src/validators/movie.validator';
 import { createMovie as saveMovie, createReview, createUser } from '../helpers/builders';
 import { clearTestDatabase, startTestDatabase, stopTestDatabase } from '../helpers/database';
 
@@ -143,5 +144,143 @@ describe('updating a movie', () => {
       notFound,
     );
     expect(await Movie.countDocuments()).toBe(0);
+  });
+});
+
+describe('listing movies', () => {
+  /** Runs a search the way the API does, from query string values. */
+  async function search(query: Record<string, string> = {}) {
+    const { movies, total } = await listMovies(listMoviesQuerySchema.parse(query));
+    return { titles: movies.map((movie) => movie.title), total, movies };
+  }
+
+  async function rated(title: string, ratings: number[], releaseYear = 2000) {
+    const movie = await saveMovie({ title, releaseYear });
+    for (const rating of ratings) await createReview({ movie: movie._id, rating });
+  }
+
+  describe('filters', () => {
+    beforeEach(async () => {
+      await saveMovie({
+        title: 'Arrival',
+        releaseYear: 2016,
+        genre: ['Drama', 'Sci-Fi'],
+        director: 'Denis Villeneuve',
+        cast: ['Amy Adams', 'Jeremy Renner'],
+      });
+      await saveMovie({
+        title: 'Heat',
+        releaseYear: 1995,
+        genre: ['Crime'],
+        director: 'Michael Mann',
+        cast: ['Al Pacino'],
+      });
+      await saveMovie({
+        title: 'What (.*) Now?',
+        releaseYear: 2010,
+        genre: ['Drama'],
+        director: 'Jane Doe',
+        cast: [],
+      });
+    });
+
+    it.each([
+      [{ title: 'rriv' }, ['Arrival']],
+      [{ title: 'HEAT' }, ['Heat']],
+      [{ title: '.*' }, ['What (.*) Now?']],
+      [{ title: '(' }, ['What (.*) Now?']],
+      [{ genre: 'Drama' }, ['What (.*) Now?', 'Arrival']],
+      [{ director: 'villen' }, ['Arrival']],
+      [{ cast: 'pacino' }, ['Heat']],
+      [{ yearFrom: '2010' }, ['What (.*) Now?', 'Arrival']],
+      [{ yearTo: '2010' }, ['What (.*) Now?', 'Heat']],
+      [{ yearFrom: '1995', yearTo: '1995' }, ['Heat']],
+      [{ genre: 'Drama', yearFrom: '2011', cast: 'amy' }, ['Arrival']],
+      [{ genre: 'Crime', director: 'Villeneuve' }, []],
+    ])('%j finds %j', async (query, titles) => {
+      const result = await search(query);
+
+      // The default order is newest first.
+      expect(result.titles).toEqual(titles);
+      expect(result.total).toBe(titles.length);
+    });
+
+    it('returns each movie with its creator and ratings', async () => {
+      const { movies } = await search({ title: 'Heat' });
+
+      expect(movies[0]).toMatchObject({ averageRating: null, reviewCount: 0 });
+      expect(movies[0]?.createdBy.username).toEqual(expect.any(String));
+    });
+  });
+
+  describe('sorting', () => {
+    beforeEach(async () => {
+      await rated('banana', [3, 3], 2001);
+      await rated('Cherry', [5], 2003);
+      await rated('apple', [4, 4, 4], 2002);
+      await rated('Date', [], 2000);
+    });
+
+    it.each([
+      ['createdAt', ['banana', 'Cherry', 'apple', 'Date']],
+      ['title', ['apple', 'banana', 'Cherry', 'Date']],
+      ['releaseYear', ['Date', 'banana', 'apple', 'Cherry']],
+      ['averageRating', ['Date', 'banana', 'apple', 'Cherry']],
+      ['reviewCount', ['Date', 'Cherry', 'banana', 'apple']],
+    ])('by %s works in both directions', async (sortBy, ascending) => {
+      expect((await search({ sortBy, order: 'asc' })).titles).toEqual(ascending);
+      expect((await search({ sortBy, order: 'desc' })).titles).toEqual([...ascending].reverse());
+    });
+  });
+
+  describe('minRating', () => {
+    beforeEach(async () => {
+      await rated('From 4.25', [5, 4, 4, 4]);
+      await rated('Exactly 4', [4]);
+      await rated('Unrated', []);
+    });
+
+    it.each([
+      ['4.3', ['From 4.25']],
+      ['4.31', []],
+      ['4', ['Exactly 4', 'From 4.25']],
+      ['1', ['Exactly 4', 'From 4.25']],
+    ])('%s compares the rounded average', async (minRating, titles) => {
+      const result = await search({ minRating });
+
+      expect(result.titles).toEqual(titles);
+      expect(result.total).toBe(titles.length);
+    });
+  });
+
+  it('treats equal rounded averages as a tie, broken by id', async () => {
+    await rated('Older, from 4.33', [5, 4, 4]);
+    await rated('Newer, from 4.25', [5, 4, 4, 4]);
+
+    expect((await search({ sortBy: 'averageRating' })).titles).toEqual([
+      'Newer, from 4.25',
+      'Older, from 4.33',
+    ]);
+  });
+
+  it('pages without repeats, with the same total on every page and past the end', async () => {
+    for (let index = 0; index < 5; index += 1) await saveMovie({ genre: ['War'] });
+    await saveMovie({ genre: ['Comedy'] });
+    const query = { genre: 'War', sortBy: 'releaseYear', limit: '2' };
+
+    const pages = [];
+    for (const page of ['1', '2', '3', '4']) pages.push(await search({ ...query, page }));
+
+    expect(pages.map((page) => page.titles.length)).toEqual([2, 2, 1, 0]);
+    expect(pages.map((page) => page.total)).toEqual([5, 5, 5, 5]);
+    expect(new Set(pages.flatMap((page) => page.titles)).size).toBe(5);
+  });
+
+  it('returns an empty page for a very large page number', async () => {
+    await saveMovie();
+
+    await expect(
+      search({ page: String(Number.MAX_SAFE_INTEGER), limit: '100' }),
+    ).resolves.toMatchObject({ titles: [], total: 1 });
   });
 });
