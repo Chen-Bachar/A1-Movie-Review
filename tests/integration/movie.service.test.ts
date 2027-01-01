@@ -1,7 +1,13 @@
 import { Types } from 'mongoose';
 import { Movie } from '../../src/models/movie.model';
 import { Review } from '../../src/models/review.model';
-import { createMovie, getMovie, listMovies, updateMovie } from '../../src/services/movie.service';
+import {
+  createMovie,
+  deleteMovie,
+  getMovie,
+  listMovies,
+  updateMovie,
+} from '../../src/services/movie.service';
 import { listMoviesQuerySchema } from '../../src/validators/movie.validator';
 import { createMovie as saveMovie, createReview, createUser } from '../helpers/builders';
 import { clearTestDatabase, startTestDatabase, stopTestDatabase } from '../helpers/database';
@@ -282,5 +288,53 @@ describe('listing movies', () => {
     await expect(
       search({ page: String(Number.MAX_SAFE_INTEGER), limit: '100' }),
     ).resolves.toMatchObject({ titles: [], total: 1 });
+  });
+});
+
+describe('deleting a movie', () => {
+  /** A movie with two reviews by other users. */
+  async function reviewedMovie() {
+    const creator = await createUser();
+    const movie = await saveMovie({ createdBy: creator._id });
+    await createReview({ movie: movie._id });
+    await createReview({ movie: movie._id });
+    return { creator, movie };
+  }
+
+  it('deletes its reviews and leaves the reviews of other movies', async () => {
+    const { creator, movie } = await reviewedMovie();
+    const other = await createReview();
+
+    await deleteMovie(movie.id, creator);
+
+    await expect(getMovie(movie.id)).rejects.toMatchObject(notFound);
+    expect((await Review.find()).map((review) => review.id)).toEqual([other.id]);
+  });
+
+  it('leaves the movie unrated after step 2 fails, and succeeds when repeated', async () => {
+    const { creator, movie } = await reviewedMovie();
+    jest.spyOn(Movie, 'findByIdAndDelete').mockRejectedValueOnce(new Error('forced failure'));
+
+    await expect(deleteMovie(movie.id, creator)).rejects.toThrow('forced failure');
+    expect(await getMovie(movie.id)).toMatchObject({ averageRating: null, reviewCount: 0 });
+
+    await deleteMovie(movie.id, creator);
+    expect(await Movie.countDocuments()).toBe(0);
+  });
+
+  it('removes a review that is saved between steps 1 and 2', async () => {
+    const { creator, movie } = await reviewedMovie();
+    const deleteById = Movie.findByIdAndDelete.bind(Movie);
+    // Saves a review at the exact point after the first cleanup.
+    jest.spyOn(Movie, 'findByIdAndDelete').mockImplementationOnce((async (id: string) => {
+      await createReview({ movie: movie._id });
+      expect(await Review.countDocuments()).toBe(1);
+      return deleteById(id);
+    }) as never);
+
+    await deleteMovie(movie.id, creator);
+
+    expect(await Movie.countDocuments()).toBe(0);
+    expect(await Review.countDocuments()).toBe(0);
   });
 });

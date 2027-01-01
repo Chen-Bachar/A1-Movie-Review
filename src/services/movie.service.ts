@@ -138,6 +138,34 @@ export async function updateMovie(
   return getMovie(movieId);
 }
 
+/**
+ * Permanently deletes the movie and every review of it. There is no transaction,
+ * so the order of the steps matters. See spec.md section 9.
+ */
+export async function deleteMovie(movieId: string, user: AuthUser): Promise<void> {
+  const movie = await Movie.findById(movieId);
+  if (!movie) throw movieNotFound();
+  assertCanModify(movie, user);
+
+  // Reviews go first, so that a request that fails can simply be repeated.
+  await deleteReviewsOf(movieId);
+  const deleted = await Movie.findByIdAndDelete(movieId);
+  // Another request deleted it first.
+  if (!deleted) throw movieNotFound();
+
+  // Removes any review that was added between the two steps above.
+  try {
+    await deleteReviewsOf(movieId);
+  } catch (error) {
+    // The movie is already gone, so the request has succeeded.
+    console.error(`Could not delete the remaining reviews of movie ${movieId}`, error);
+  }
+}
+
+async function deleteReviewsOf(movieId: string): Promise<void> {
+  await Review.deleteMany({ movie: movieId });
+}
+
 function assertCanModify(movie: Pick<MovieFields, 'createdBy'>, user: AuthUser): void {
   if (user.role === 'admin' || movie.createdBy.toString() === user.id) return;
   throw new AppError(403, 'FORBIDDEN', 'Only the creator or an admin can change this movie');
