@@ -283,7 +283,7 @@ describe('Swagger for auth', () => {
   it.each([
     ['/auth/register', 'post', ['201', '400', '409', '500'], false],
     ['/auth/login', 'post', ['200', '400', '401', '500'], false],
-    ['/auth/me', 'get', ['200', '401', '500'], true],
+    ['/auth/me', 'get', ['200', '400', '401', '500'], true],
     ['/auth/me', 'patch', ['200', '400', '401', '409', '500'], true],
   ])('documents %s %s', async (path, method, statuses, isProtected) => {
     const res = await request(app).get('/api-docs.json');

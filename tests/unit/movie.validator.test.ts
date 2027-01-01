@@ -248,6 +248,10 @@ describe('listMoviesQuerySchema', () => {
     },
   );
 
+  it.each(['title', 'director', 'cast'])('rejects a null character in %s', (field) => {
+    expect(invalidFields(listMoviesQuerySchema, { [field]: 'a\0b' })).toEqual([field]);
+  });
+
   it('rejects unknown parameters', () => {
     expect(listMoviesQuerySchema.safeParse({ year: '2016' }).success).toBe(false);
   });

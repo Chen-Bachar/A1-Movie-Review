@@ -3,6 +3,7 @@ import * as reviewController from '../controllers/review.controller';
 import { authenticate } from '../middleware/authenticate';
 import { validate } from '../middleware/validate';
 import {
+  emptyQuerySchema,
   movieIdParamsSchema,
   paginationSchema,
   reviewIdParamsSchema,
@@ -81,7 +82,7 @@ reviewRouter.get(
 reviewRouter.post(
   '/movies/:movieId/reviews',
   authenticate,
-  validate({ params: movieIdParamsSchema, body: createReviewSchema }),
+  validate({ params: movieIdParamsSchema, body: createReviewSchema, query: emptyQuerySchema }),
   reviewController.createReview,
 );
 
@@ -120,7 +121,7 @@ reviewRouter.post(
 reviewRouter.patch(
   '/reviews/:reviewId',
   authenticate,
-  validate({ params: reviewIdParamsSchema, body: updateReviewSchema }),
+  validate({ params: reviewIdParamsSchema, body: updateReviewSchema, query: emptyQuerySchema }),
   reviewController.updateReview,
 );
 
@@ -147,6 +148,6 @@ reviewRouter.patch(
 reviewRouter.delete(
   '/reviews/:reviewId',
   authenticate,
-  validate({ params: reviewIdParamsSchema }),
+  validate({ params: reviewIdParamsSchema, query: emptyQuerySchema }),
   reviewController.deleteReview,
 );

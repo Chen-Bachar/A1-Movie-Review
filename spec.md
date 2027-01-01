@@ -475,7 +475,7 @@ Creates a `user` account. It does not log the user in.
 ### 11.3 `GET /auth/me`
 
 - **200:** `data` is the logged-in User.
-- **Errors:** 401, including when the token's user no longer exists.
+- **Errors:** 400; 401, including when the token's user no longer exists.
 
 ### 11.4 `GET /movies`
 
@@ -632,7 +632,7 @@ General rules:
 | `description` | 0–2000 characters |
 | `rating` | Whole number, 1–5 |
 | `content` | 1–2000 characters, not only spaces |
-| `title`, `director`, `cast` (query) | 1–100 characters |
+| `title`, `director`, `cast` (query) | 1–100 characters, with no null character |
 | `yearFrom`, `yearTo` | Whole numbers, with `yearFrom` ≤ `yearTo` when both are sent |
 | `minRating` | Number from 1 to 5, decimals allowed |
 | `page` | Whole number, at least 1 |
