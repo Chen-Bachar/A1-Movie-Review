@@ -10,5 +10,6 @@ module.exports = {
   collectCoverageFrom: ['src/**/*.ts'],
   coverageThreshold: {
     './src/middleware/': { lines: 80 },
+    './src/services/': { lines: 80 },
   },
 };

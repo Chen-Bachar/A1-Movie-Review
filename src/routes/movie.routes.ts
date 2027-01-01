@@ -8,7 +8,7 @@ import {
 } from '../controllers/movie.controller';
 import { authenticate } from '../middleware/authenticate';
 import { validate } from '../middleware/validate';
-import { movieIdParamsSchema } from '../validators/common.validator';
+import { emptyQuerySchema, movieIdParamsSchema } from '../validators/common.validator';
 import {
   createMovieSchema,
   listMoviesQuerySchema,
@@ -128,7 +128,12 @@ movieRouter.get('/', validate({ query: listMoviesQuerySchema }), listMovies);
  *       500:
  *         $ref: '#/components/responses/InternalError'
  */
-movieRouter.post('/', authenticate, validate({ body: createMovieSchema }), createMovie);
+movieRouter.post(
+  '/',
+  authenticate,
+  validate({ body: createMovieSchema, query: emptyQuerySchema }),
+  createMovie,
+);
 
 /**
  * @openapi
@@ -157,7 +162,11 @@ movieRouter.post('/', authenticate, validate({ body: createMovieSchema }), creat
  *       500:
  *         $ref: '#/components/responses/InternalError'
  */
-movieRouter.get('/:movieId', validate({ params: movieIdParamsSchema }), getMovie);
+movieRouter.get(
+  '/:movieId',
+  validate({ params: movieIdParamsSchema, query: emptyQuerySchema }),
+  getMovie,
+);
 
 /**
  * @openapi
@@ -207,7 +216,7 @@ movieRouter.get('/:movieId', validate({ params: movieIdParamsSchema }), getMovie
 movieRouter.patch(
   '/:movieId',
   authenticate,
-  validate({ params: movieIdParamsSchema, body: updateMovieSchema }),
+  validate({ params: movieIdParamsSchema, body: updateMovieSchema, query: emptyQuerySchema }),
   updateMovie,
 );
 
@@ -241,6 +250,6 @@ movieRouter.patch(
 movieRouter.delete(
   '/:movieId',
   authenticate,
-  validate({ params: movieIdParamsSchema }),
+  validate({ params: movieIdParamsSchema, query: emptyQuerySchema }),
   deleteMovie,
 );

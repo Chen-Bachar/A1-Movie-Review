@@ -2,6 +2,7 @@ import { Router } from 'express';
 import * as authController from '../controllers/auth.controller';
 import { authenticate } from '../middleware/authenticate';
 import { validate } from '../middleware/validate';
+import { emptyQuerySchema } from '../validators/common.validator';
 import { loginSchema, registerSchema, updateAccountSchema } from '../validators/auth.validator';
 
 // Mounted at /api/v1/auth.
@@ -33,7 +34,11 @@ export const authRouter = Router();
  *       409: { $ref: '#/components/responses/Conflict' }
  *       500: { $ref: '#/components/responses/InternalError' }
  */
-authRouter.post('/register', validate({ body: registerSchema }), authController.register);
+authRouter.post(
+  '/register',
+  validate({ body: registerSchema, query: emptyQuerySchema }),
+  authController.register,
+);
 
 /**
  * @openapi
@@ -70,7 +75,11 @@ authRouter.post('/register', validate({ body: registerSchema }), authController.
  *             schema: { $ref: '#/components/schemas/Error' }
  *       500: { $ref: '#/components/responses/InternalError' }
  */
-authRouter.post('/login', validate({ body: loginSchema }), authController.login);
+authRouter.post(
+  '/login',
+  validate({ body: loginSchema, query: emptyQuerySchema }),
+  authController.login,
+);
 
 /**
  * @openapi
@@ -90,10 +99,11 @@ authRouter.post('/login', validate({ body: loginSchema }), authController.login)
  *               required: [data]
  *               properties:
  *                 data: { $ref: '#/components/schemas/User' }
+ *       400: { $ref: '#/components/responses/BadRequest' }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       500: { $ref: '#/components/responses/InternalError' }
  */
-authRouter.get('/me', authenticate, authController.getMe);
+authRouter.get('/me', authenticate, validate({ query: emptyQuerySchema }), authController.getMe);
 
 /**
  * @openapi
@@ -131,6 +141,6 @@ authRouter.get('/me', authenticate, authController.getMe);
 authRouter.patch(
   '/me',
   authenticate,
-  validate({ body: updateAccountSchema }),
+  validate({ body: updateAccountSchema, query: emptyQuerySchema }),
   authController.updateMe,
 );

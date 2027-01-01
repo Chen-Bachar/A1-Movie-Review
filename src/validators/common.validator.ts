@@ -7,6 +7,9 @@ const objectIdSchema = z
 export const movieIdParamsSchema = z.strictObject({ movieId: objectIdSchema });
 export const reviewIdParamsSchema = z.strictObject({ reviewId: objectIdSchema });
 
+/** For endpoints without query parameters, so any that is sent gets a 400. */
+export const emptyQuerySchema = z.strictObject({});
+
 /** A whole number in a query string, where every value arrives as text. */
 export function queryInteger(min: number, max = Number.MAX_SAFE_INTEGER) {
   return z

@@ -36,7 +36,13 @@ export type CreateMovieInput = z.infer<typeof createMovieSchema>;
 export type UpdateMovieInput = z.infer<typeof updateMovieSchema>;
 export type ListMoviesQuery = z.infer<typeof listMoviesQuerySchema>;
 
-const searchText = z.string().trim().min(1).max(100);
+// MongoDB cannot search for a null character, so it is refused here instead of failing there.
+const searchText = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .refine((text) => !text.includes('\0'), 'Must not contain a null character');
 
 const minRating = z
   .string()
