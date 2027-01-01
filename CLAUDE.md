@@ -6,12 +6,14 @@ REST API for movies, reviews, ratings and user accounts. University full stack a
 
 ## Rules that always apply
 
-1. **No code without Chen's approval.** Before each feature, describe what you will build, the files involved and the tests, then wait for an explicit yes. Approval covers that feature only. Tests count as code.
+"The developer" means the team member working with Claude in the current session.
+
+1. **No code without the developer's approval.** Before each feature, describe what you will build, the files involved and the tests, then wait for an explicit yes. Approval covers that feature only. Tests count as code.
 2. **Every feature gets its own new branch.** Create it from an up-to-date `main` before the first change. Never commit feature work directly to `main`.
 3. **Every feature includes unit tests**, along with the integration and API tests that `spec.md` lists for it. A feature without unit tests is not done.
-4. **Claude never opens a pull request.** Chen opens every one.
-5. **Claude commits and pushes only after Chen approves the finished work.** Show the changes and the real test results first, then wait for an explicit yes. Approval to build a feature is not approval to commit or push it.
-6. **No stack changes without Chen's approval.** This covers adding, replacing or upgrading beyond the versions in `spec.md` section 15.1, and using MongoDB transactions. Explain the reason and cost first.
+4. **Claude never opens a pull request.** The developer opens their own.
+5. **Claude commits and pushes only after the developer approves the finished work.** Show the changes and the real test results first, then wait for an explicit yes. Approval to build a feature is not approval to commit or push it.
+6. **No stack changes without both team members' approval.** This covers adding, replacing or upgrading beyond the versions in `spec.md` section 15.1, and using MongoDB transactions. Explain the reason and cost first.
 
 ## Stack
 
@@ -42,11 +44,11 @@ Create these scripts during project setup and keep the names.
 route → authenticate → validate → controller → service → model
 ```
 
-- **Routes:** paths, middleware order, Swagger comments. No logic.
-- **Controllers:** read the request, call one service, send the response. No Mongoose, no permission checks.
-- **Services:** all business rules and ownership checks. Never touch `req` or `res`.
-- **Models:** schemas and indexes.
-- **Middleware:** authentication, validation, errors.
+- Routes: paths, middleware order, Swagger comments. No logic.
+- Controllers: read the request, call one service, send the response. No Mongoose, no permission checks.
+- Services: all business rules and ownership checks. Never touch req/res; throw typed errors with status codes (handled by error middleware).
+- Models: schemas and indexes.
+- Middleware: authentication, role checks, validation, errors.
 - No repository layer.
 
 ```text
@@ -132,15 +134,15 @@ tests/  helpers/, unit/, integration/, api/
 - `main` always passes its tests. One new branch per feature, such as `feature/movie-search`. Fixes use `fix/review-permissions`.
 - Use Conventional Commits: `feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `chore:`.
 - Keep commits small. Commit tests with the code they cover.
-- After approval, Claude commits and pushes the feature branch. Chen then opens the pull request and merges it.
+- After approval, Claude commits and pushes the feature branch. The developer then opens the pull request and merges it.
 - Never commit `.env`, `node_modules/`, `dist/` or `coverage/`. Update `.env.example` when a variable is added.
 
 ## Working on a task
 
 1. Read the relevant parts of `spec.md`.
-2. Pick one feature, following the build order in section 17.2. Present the plan and wait for Chen's approval.
+2. Pick one feature, following the build order in section 17.2. Present the plan and wait for the developer's approval.
 3. Create a new branch for it.
 4. Follow the TDD steps above, starting with unit tests.
 5. If behavior must change, get approval and update `spec.md` first, and this file if needed.
 6. Before calling it done, run `npm run typecheck`, `npm run lint` and `npm test`, and report the real results.
-7. Show Chen the finished work and stop. Commit and push only after an explicit yes. Never open the pull request.
+7. Show the developer the finished work and stop. Commit and push only after an explicit yes. Never open the pull request.

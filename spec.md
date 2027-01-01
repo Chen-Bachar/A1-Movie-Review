@@ -76,7 +76,7 @@ Because accounts are never deleted or renamed through the API, a movie's creator
 | NFR-6 | **Testing:** unit, integration and API tests, written before the code. Every feature includes unit tests. At least 80% line coverage for services and middleware. |
 | NFR-7 | **Documentation:** every `/api/v1` endpoint appears in Swagger. |
 | NFR-8 | **Scale:** suited to thousands of movies, not millions. List responses are always paginated. |
-| NFR-9 | **Version control:** Git, hosted at <https://github.com/Chen-Bachar/A1-Movie-Review>. Each feature is developed on its own new branch. Claude commits and pushes only after Chen's approval, and only Chen opens pull requests. `.env` is never committed. |
+| NFR-9 | **Version control:** Git, hosted at <https://github.com/Chen-Bachar/A1-Movie-Review>. Each feature is developed on its own new branch. Claude commits and pushes only after the developer's approval, and only the developer opens pull requests. `.env` is never committed. |
 
 ## 4. Decisions and reasoning
 
@@ -92,7 +92,7 @@ These answer the questions the assignment leaves open.
 | D6 | Who can delete a review? | Its author, or an admin. | Admins need to remove abusive content. |
 | D7 | How does someone become an admin? | A seed script that reads environment variables. Registration always creates a `user`. | Nobody can grant themselves admin rights through the API. |
 | D8 | What happens when a movie with reviews is deleted? | Its reviews are deleted too, permanently. | Reviews without a movie are meaningless. The accepted consequences are listed in section 9.1. |
-| D20 | Does deletion use a transaction? | No. Ordered steps and a re-check handle failures and concurrent reviews. | Transactions need MongoDB to run as a replica set, both locally and in tests. Adding them requires Chen's approval first. |
+| D20 | Does deletion use a transaction? | No. Ordered steps and a re-check handle failures and concurrent reviews. | Transactions need MongoDB to run as a replica set, both locally and in tests. Adding them requires both team members' approval first. |
 | D9 | What ratings are allowed? | Whole numbers from 1 to 5. | Familiar, and simple to validate. |
 | D10 | Can a user review a movie more than once? | No. A second attempt returns 409. They can edit the first review. | Stops one user from skewing the average. |
 | D11 | Can users review a movie they added? | Yes. | Adding a movie to the catalog does not mean having made it. |
@@ -143,7 +143,8 @@ These answer the questions the assignment leaves open.
 ### 5.3 Authorization
 
 - The `authenticate` middleware identifies the user and sets `req.user = { id, role }`.
-- **Services** check ownership and role, because the check needs the stored document.
+- **Services** handle "owner or admin" checks, and the author-only check for updating a review, because they need the stored document to know who the owner is.
+- **Middleware** handles role checks only for endpoints limited to a single role. There are currently none.
 - A logged-in user without permission gets 403.
 
 ### 5.4 Order of checks
@@ -323,7 +324,7 @@ Together these cover every ordering. A review saved before the movie is deleted 
 
 A transaction would make the deletion all-or-nothing and remove the partial results in section 9.3. MongoDB supports transactions only on a replica set or sharded cluster, so every developer would need to configure one locally, tests would need a replica-set version of the in-memory database, and services would have to pass a session through each query. For this project, that cost is higher than the benefit.
 
-Do not add transactions without explaining this cost and getting Chen's approval.
+Do not add transactions without explaining this cost and getting both team members' approval.
 
 ## 10. API conventions
 
@@ -662,9 +663,9 @@ Request → route → authenticate → validate → controller → service → m
 | Layer | Responsible for | Must not |
 |---|---|---|
 | Routes | Paths, middleware order, Swagger comments | Contain logic |
-| Middleware | Authentication, validation, errors | Contain movie or review rules |
+| Middleware | Authentication, role checks for single-role endpoints (currently none), validation, errors | Contain movie or review rules, including ownership and "owner or admin" checks |
 | Controllers | Reading the request, calling one service, sending the response | Use Mongoose or decide permissions |
-| Services | Business rules, ownership checks, data access through models | Use `req` or `res` |
+| Services | Business rules, ownership and "owner or admin" checks, data access through models | Use `req` or `res` |
 | Models | Schemas, indexes, basic constraints | Contain business rules |
 | Validators | Zod schemas and the types inferred from them | Access the database |
 
@@ -728,7 +729,7 @@ Limits that matter:
 - **MongoDB server** must be 4.4 to 9.0 for the driver that Mongoose uses. The in-memory test database runs 8.3.16 by default, so use MongoDB 8 locally to match.
 - **Security notices:** `npm audit` reports 19 moderate issues and none higher. They come from `glob` and `minimatch`, inside `swagger-jsdoc` and Jest. They concern file-search patterns, and ours are fixed in our own configuration, never user input. Do not run `npm audit fix --force`, which would change approved versions.
 
-`package-lock.json` is committed, so everyone installs the same versions. If a package is missing or incompatible, stop and ask Chen. Do not replace a package or change the stack without approval.
+`package-lock.json` is committed, so everyone installs the same versions. If a package is missing or incompatible, stop and ask both team members. Do not replace a package or change the stack without their approval.
 
 `bcryptjs` is chosen over `bcrypt` because it is pure JavaScript and needs no native build on Windows. Use a cost of 10.
 
