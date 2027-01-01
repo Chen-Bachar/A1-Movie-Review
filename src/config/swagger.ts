@@ -28,7 +28,7 @@ const movieFields = {
   releaseYear: {
     type: 'integer',
     minimum: MIN_RELEASE_YEAR,
-    description: 'At most five years after the current year',
+    description: 'Not after the current year',
     example: 2016,
   },
   genre: {
