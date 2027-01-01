@@ -40,3 +40,9 @@ export const updateMovie: RequestHandler = async (req, res) => {
   const movie = await movieService.updateMovie(params.movieId, body, req.user!);
   res.json({ data: toMovieResponse(movie) });
 };
+
+export const deleteMovie: RequestHandler = async (req, res) => {
+  const { params } = res.locals.validated as { params: MovieIdParams };
+  await movieService.deleteMovie(params.movieId, req.user!);
+  res.status(204).end();
+};
