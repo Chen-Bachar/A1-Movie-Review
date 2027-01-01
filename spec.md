@@ -55,14 +55,15 @@ Goals:
 | FR-12 | Ratings reflect every review change immediately. |
 | FR-13 | Deleting a movie deletes its reviews. |
 | FR-14 | Interactive API documentation is available. |
+| FR-15 | A logged-in user can update their own details, and only their own. |
 
 ### 2.1 Scope of user management
 
-**In scope:** registration, login, JWT authentication, user roles, permissions, and retrieving the current user's own profile (`GET /auth/me`).
+**In scope:** registration, login, JWT authentication, user roles, permissions, retrieving the current user's own profile (`GET /auth/me`), and updating the current user's own username, email and password (`PATCH /auth/me`).
 
-**Out of scope:** editing an account, deleting an account, and public user-management endpoints, such as listing users, viewing another user's profile or changing a role.
+**Out of scope:** editing another user's account, deleting an account, and public user-management endpoints, such as listing users, viewing another user's profile or changing a role.
 
-Because accounts are never deleted or renamed through the API, a movie's creator and a review's author always exist.
+Because accounts are never deleted through the API, a movie's creator and a review's author always exist. Movies and reviews store the user's id, not their name, so a changed username appears on them immediately.
 
 ## 3. Non-functional requirements
 
@@ -76,7 +77,7 @@ Because accounts are never deleted or renamed through the API, a movie's creator
 | NFR-6 | **Testing:** unit, integration and API tests, written before the code. Every feature includes unit tests. At least 80% line coverage for services and middleware. |
 | NFR-7 | **Documentation:** every `/api/v1` endpoint appears in Swagger. |
 | NFR-8 | **Scale:** suited to thousands of movies, not millions. List responses are always paginated. |
-| NFR-9 | **Version control:** Git, hosted at <https://github.com/Chen-Bachar/A1-Movie-Review>. Each feature is developed on its own new branch. Claude commits and pushes only after Chen's approval, and only Chen opens pull requests. `.env` is never committed. |
+| NFR-9 | **Version control:** Git, hosted at <https://github.com/Chen-Bachar/A1-Movie-Review>. Each feature is developed on its own new branch. Claude commits and pushes only after the developer's approval, and only the developer opens pull requests. `.env` is never committed. |
 
 ## 4. Decisions and reasoning
 
@@ -84,7 +85,7 @@ These answer the questions the assignment leaves open.
 
 | # | Question | Decision | Reasoning |
 |---|---|---|---|
-| D1 | Which endpoints need authentication? | Every movie and review write, and `GET /auth/me`. Registration, login, and all movie and review reads are public. | Browsing should be easy, and every change to the catalog needs an accountable user. Registration and login must be public because they come before having a token. |
+| D1 | Which endpoints need authentication? | Every movie and review write, `GET /auth/me` and `PATCH /auth/me`. Registration, login, and all movie and review reads are public. | Browsing should be easy, and every change to the catalog needs an accountable user. Registration and login must be public because they come before having a token. |
 | D2 | Which roles exist? | `user` and `admin`. | Two roles are enough to show role-based permissions. |
 | D3 | Who can create a movie? | Any logged-in user. | The assignment links each movie to the user who created it, so users are expected to add them. |
 | D4 | Who can edit or delete a movie? | Its creator, or an admin. | Protects each user's work while letting an admin correct the shared catalog. |
@@ -92,7 +93,7 @@ These answer the questions the assignment leaves open.
 | D6 | Who can delete a review? | Its author, or an admin. | Admins need to remove abusive content. |
 | D7 | How does someone become an admin? | A seed script that reads environment variables. Registration always creates a `user`. | Nobody can grant themselves admin rights through the API. |
 | D8 | What happens when a movie with reviews is deleted? | Its reviews are deleted too, permanently. | Reviews without a movie are meaningless. The accepted consequences are listed in section 9.1. |
-| D20 | Does deletion use a transaction? | No. Ordered steps and a re-check handle failures and concurrent reviews. | Transactions need MongoDB to run as a replica set, both locally and in tests. Adding them requires Chen's approval first. |
+| D20 | Does deletion use a transaction? | No. Ordered steps and a re-check handle failures and concurrent reviews. | Transactions need MongoDB to run as a replica set, both locally and in tests. Adding them requires both team members' approval first. |
 | D9 | What ratings are allowed? | Whole numbers from 1 to 5. | Familiar, and simple to validate. |
 | D10 | Can a user review a movie more than once? | No. A second attempt returns 409. They can edit the first review. | Stops one user from skewing the average. |
 | D11 | Can users review a movie they added? | Yes. | Adding a movie to the catalog does not mean having made it. |
@@ -104,6 +105,8 @@ These answer the questions the assignment leaves open.
 | D17 | How long do logins last? | JWTs expire after 1 hour. No refresh tokens. | Limits the damage of a stolen token without extra endpoints and storage. |
 | D18 | `PUT` or `PATCH`? | `PATCH`. | Clients send only the fields that change. |
 | D19 | Why TypeScript 6 and not 7? | The current `ts-jest` (29.4.15) requires TypeScript below 7. | Keeps Jest working. Revisit when `ts-jest` supports 7. |
+| D21 | Who can edit an account? | Only its owner. Not even an admin can edit someone else's. | Personal details belong to the user. The endpoint takes the user from the token and has no user id, so there is no way to name another account. |
+| D22 | Does changing a password need the current one? | Yes. Changing only the username or email does not. | Stops someone who finds an open session or a stolen token from taking over the account's password. |
 
 ## 5. Roles, authentication and authorization
 
@@ -113,6 +116,8 @@ These answer the questions the assignment leaves open.
 |---|---|---|---|
 | Register, log in | Yes | Yes | Yes |
 | View own account | No | Yes | Yes |
+| Update own account | No | Yes | Yes |
+| Update another user's account | No | No | No |
 | Search and view movies | Yes | Yes | Yes |
 | Read reviews | Yes | Yes | Yes |
 | Create a movie | No | Yes | Yes |
@@ -128,7 +133,7 @@ These answer the questions the assignment leaves open.
 |---|---|
 | `POST /auth/register`, `POST /auth/login` | Not needed |
 | `GET /movies`, `GET /movies/:movieId`, `GET /movies/:movieId/reviews` | Not needed |
-| `GET /auth/me` | **Required** |
+| `GET /auth/me`, `PATCH /auth/me` | **Required** |
 | `POST /movies`, `PATCH` and `DELETE /movies/:movieId` | **Required** |
 | `POST /movies/:movieId/reviews`, `PATCH` and `DELETE /reviews/:reviewId` | **Required** |
 
@@ -143,7 +148,9 @@ These answer the questions the assignment leaves open.
 ### 5.3 Authorization
 
 - The `authenticate` middleware identifies the user and sets `req.user = { id, role }`.
-- **Services** check ownership and role, because the check needs the stored document.
+- **Services** handle "owner or admin" checks, and the author-only check for updating a review, because they need the stored document to know who the owner is.
+- **Middleware** handles role checks only for endpoints limited to a single role. There are currently none.
+- `PATCH /auth/me` needs no ownership check, because it always acts on the user in the token.
 - A logged-in user without permission gets 403.
 
 ### 5.4 Order of checks
@@ -156,6 +163,8 @@ Every request is checked in this order, and the first failure is returned:
 4. Permission (403)
 5. Conflict (409)
 
+A password change has one extra check: a wrong `currentPassword` returns 401 `INVALID_CREDENTIALS`, after validation and before conflicts.
+
 A body that cannot be parsed fails before all of these with 400.
 
 ### 5.5 Creating the admin
@@ -166,6 +175,8 @@ A body that cannot be parsed fails before all of these with 400.
 - If an admin with that email exists, it changes nothing and exits successfully.
 - If the email or username belongs to any other account, it changes nothing and exits with an error. It never promotes an existing user.
 
+An admin who changes their own username or email should update the `ADMIN_` variables too. Otherwise, running the script again may fail or create a second admin.
+
 ## 6. Business rules
 
 **Users**
@@ -173,6 +184,8 @@ A body that cannot be parsed fails before all of these with 400.
 - BR-1: Usernames and emails are each unique, ignoring letter case.
 - BR-2: Registration always assigns the role `user`. A request that sends `role` is rejected with 400.
 - BR-3: A failed login gives the same response for an unknown email and a wrong password.
+- BR-15: A user may update only their own username, email and password. Nobody can update another user's account, not even an admin. A request that sends `role` or any other field is rejected with 400.
+- BR-16: Changing the password requires the correct current password.
 
 **Movies**
 
@@ -225,7 +238,7 @@ Indexes: unique `email`; unique `username` with collation `{ locale: 'en', stren
 |---|---|---|
 | `_id` | ObjectId | Generated |
 | `title` | String | Required, trimmed, 1–200 characters |
-| `releaseYear` | Number | Required, whole number, 1888 to current year + 5 |
+| `releaseYear` | Number | Required, whole number, 1 to the current year |
 | `genre` | [String] | Required, 1–5 different values from the genre list |
 | `director` | String | Required, trimmed, 1–100 characters |
 | `cast` | [String] | Optional, 0–50 names, each 1–100 characters, default `[]` |
@@ -234,8 +247,6 @@ Indexes: unique `email`; unique `username` with collation `{ locale: 'en', stren
 | `createdAt`, `updatedAt` | Date | Generated |
 
 Indexes: unique `{ title: 1, releaseYear: 1, director: 1 }` with collation `{ locale: 'en', strength: 2 }`.
-
-The earliest year is 1888, when the oldest surviving film was made. The upper limit allows announced movies.
 
 **Genre list** (exact spelling): `Action`, `Adventure`, `Animation`, `Biography`, `Comedy`, `Crime`, `Documentary`, `Drama`, `Family`, `Fantasy`, `History`, `Horror`, `Music`, `Musical`, `Mystery`, `Romance`, `Sci-Fi`, `Sport`, `Thriller`, `War`, `Western`.
 
@@ -323,7 +334,7 @@ Together these cover every ordering. A review saved before the movie is deleted 
 
 A transaction would make the deletion all-or-nothing and remove the partial results in section 9.3. MongoDB supports transactions only on a replica set or sharded cluster, so every developer would need to configure one locally, tests would need a replica-set version of the in-memory database, and services would have to pass a session through each query. For this project, that cost is higher than the benefit.
 
-Do not add transactions without explaining this cost and getting Chen's approval.
+Do not add transactions without explaining this cost and getting both team members' approval.
 
 ## 10. API conventions
 
@@ -428,6 +439,7 @@ Public responses show a user's `id` and `username` only, never their email.
 | POST | `/auth/register` | Public | 201 |
 | POST | `/auth/login` | Public | 200 |
 | GET | `/auth/me` | Logged in | 200 |
+| PATCH | `/auth/me` | Logged in, own account only | 200 |
 | GET | `/movies` | Public | 200 |
 | POST | `/movies` | Logged in | 201 |
 | GET | `/movies/:movieId` | Public | 200 |
@@ -568,6 +580,28 @@ Body: `rating`, `content` or both.
 - **204:** no body.
 - **Errors:** 400; 401; 403; 404 `REVIEW_NOT_FOUND`.
 
+### 11.13 `PATCH /auth/me`
+
+Updates the logged-in user's own account. There is no endpoint for updating anyone else's.
+
+Body: `username`, `email`, `password`, or any combination, at least one. Changing the password also requires `currentPassword`. Fields that are not sent stay unchanged.
+
+```json
+{ "username": "dana_k" }
+```
+
+```json
+{ "password": "new-correct-horse", "currentPassword": "correct-horse" }
+```
+
+- **200:** `data` is the updated User, without any password.
+- **Errors:** 400; 401 `UNAUTHORIZED`, including when the token's user no longer exists; 401 `INVALID_CREDENTIALS` when `currentPassword` is wrong; 409 `USERNAME_TAKEN` or `EMAIL_TAKEN`.
+
+Rules:
+
+- If any part is rejected, nothing is saved.
+- The current token keeps working after any change, including a new password. The next login uses the new email and password.
+
 ## 12. Validation rules
 
 Zod schemas validate requests. Mongoose schemas repeat the basic rules (required, type, range, allowed values) as a second line of defense.
@@ -587,10 +621,11 @@ General rules:
 |---|---|
 | `username` | 3–30 characters: letters, digits and underscore |
 | `email` | Valid email, up to 254 characters, stored in lowercase |
-| `password` (register) | At least 8 characters and at most 72 bytes in UTF-8, because bcrypt ignores anything longer |
+| `password` (register and update) | At least 8 characters and at most 72 bytes in UTF-8, because bcrypt ignores anything longer |
 | `password` (login) | Not empty |
+| `currentPassword` | Not empty. Must be sent together with `password`: either one alone is rejected |
 | `title` | 1–200 characters |
-| `releaseYear` | Whole number, 1888 to current year + 5. The current year is read for each request |
+| `releaseYear` | Whole number, 1 to the current year. The current year is read for each request |
 | `genre` | Array of 1–5 values from the genre list, with no repeats |
 | `director` | 1–100 characters |
 | `cast` | Array of 0–50 names, each 1–100 characters |
@@ -623,8 +658,8 @@ Every error has this shape. `details` appears only for `VALIDATION_ERROR`.
 |---|---|---|
 | 400 | `VALIDATION_ERROR` | Body, path or query breaks a rule |
 | 400 | `INVALID_BODY` | Body is not valid JSON or is over 100 KB |
-| 401 | `UNAUTHORIZED` | Token is missing, invalid or expired |
-| 401 | `INVALID_CREDENTIALS` | Wrong email or password |
+| 401 | `UNAUTHORIZED` | Token is missing, invalid or expired, or its user no longer exists |
+| 401 | `INVALID_CREDENTIALS` | Wrong email or password at login, or wrong current password when changing it |
 | 403 | `FORBIDDEN` | Not the owner, and no role that allows it |
 | 404 | `MOVIE_NOT_FOUND` | No movie with this id |
 | 404 | `REVIEW_NOT_FOUND` | No review with this id |
@@ -662,9 +697,9 @@ Request → route → authenticate → validate → controller → service → m
 | Layer | Responsible for | Must not |
 |---|---|---|
 | Routes | Paths, middleware order, Swagger comments | Contain logic |
-| Middleware | Authentication, validation, errors | Contain movie or review rules |
+| Middleware | Authentication, role checks for single-role endpoints (currently none), validation, errors | Contain movie or review rules, including ownership and "owner or admin" checks |
 | Controllers | Reading the request, calling one service, sending the response | Use Mongoose or decide permissions |
-| Services | Business rules, ownership checks, data access through models | Use `req` or `res` |
+| Services | Business rules, ownership and "owner or admin" checks, data access through models | Use `req` or `res` |
 | Models | Schemas, indexes, basic constraints | Contain business rules |
 | Validators | Zod schemas and the types inferred from them | Access the database |
 
@@ -728,7 +763,7 @@ Limits that matter:
 - **MongoDB server** must be 4.4 to 9.0 for the driver that Mongoose uses. The in-memory test database runs 8.3.16 by default, so use MongoDB 8 locally to match.
 - **Security notices:** `npm audit` reports 19 moderate issues and none higher. They come from `glob` and `minimatch`, inside `swagger-jsdoc` and Jest. They concern file-search patterns, and ours are fixed in our own configuration, never user input. Do not run `npm audit fix --force`, which would change approved versions.
 
-`package-lock.json` is committed, so everyone installs the same versions. If a package is missing or incompatible, stop and ask Chen. Do not replace a package or change the stack without approval.
+`package-lock.json` is committed, so everyone installs the same versions. If a package is missing or incompatible, stop and ask both team members. Do not replace a package or change the stack without their approval.
 
 `bcryptjs` is chosen over `bcrypt` because it is pure JavaScript and needs no native build on Windows. Use a cost of 10.
 
@@ -772,9 +807,9 @@ Suggested build order: setup and error handling, authentication, movies, reviews
 | U-3 | `authenticate`: sets `req.user` for a valid token; gives 401 for a missing header, wrong scheme or bad token |
 | U-4 | `validate`: passes on converted data; reports each invalid field |
 | U-5 | Error middleware: formats `AppError`; hides details of unexpected errors |
-| U-6 | Movie validator: required fields, year limits, unknown or repeated genres, unknown fields |
+| U-6 | Movie validator: test each required field missing/empty individually (title, releaseYear, genre, director); test each field's type and length/range limits individually (title 1–200, releaseYear 1 to the current year, genre 1–5 unique allowed values, director 1–100, cast 0–50 items of 1–100, description 0–2000); reject unknown fields |
 | U-7 | Movie `PATCH` validator: rejects an empty body; does not add defaults |
-| U-8 | Review validator: rejects ratings 0, 6, 3.5 and `"5"`; rejects blank content |
+| U-8 | Review validator: test missing rating and missing content individually; reject invalid ratings (0, 6, 3.5, `"5"`); reject blank/whitespace-only content and content over 2000 characters |
 | U-9 | Query validator: applies defaults; rejects limit 101, page 0, `yearFrom` > `yearTo` and repeated parameters |
 | U-10 | Movie service: creator and admin may update and delete; another user gets 403; missing movie gives 404 |
 | U-11 | Review service: only the author may update; an admin gets 403 |
@@ -786,6 +821,8 @@ Suggested build order: setup and error handling, authentication, movies, reviews
 | U-17 | If the second review cleanup fails (step 3), the error is logged and the deletion still succeeds |
 | U-18 | If the movie is gone at step 2, the service gives 404 |
 | U-19 | Review creation: if the movie is gone after saving, the new review is deleted and the service gives 404 |
+| U-20 | Account update validator: accepts any one of username, email, or both passwords together; rejects an empty body, `role`, other unknown fields, and either password alone |
+| U-21 | Auth service: a wrong current password gives 401 and saves nothing; a correct one saves a new hash, never the password itself |
 
 ### 17.4 Integration test cases
 
@@ -809,6 +846,8 @@ Suggested build order: setup and error handling, authentication, movies, reviews
 | I-16 | A review saved just after the movie is deleted is removed, and its creation gives 404 |
 | I-17 | Deleting a movie while several users review it leaves no movie and no reviews of it |
 | I-18 | Updating a review or movie that is deleted during the update gives 404 and does not recreate it |
+| I-19 | Updating an account changes only the fields sent, and leaves every other user unchanged |
+| I-20 | Updating to another user's username or email, in different letter case, is rejected. Sending your own current values, or changing only their letter case, is accepted |
 
 Tests I-15 and I-16 must control the timing, by pausing one operation at the exact point with a Jest spy. Do not use random delays. I-17 is an extra check with real parallel requests.
 
@@ -834,12 +873,18 @@ Tests I-15 and I-16 must control the timing, by pausing one operation at the exa
 | A-16 | Malformed JSON returns 400 `INVALID_BODY` |
 | A-17 | An unknown route returns 404 `ROUTE_NOT_FOUND` |
 | A-18 | Checks run in order: no token with a bad body gives 401; a non-owner with a bad body gives 400 |
-| A-19 | `/api-docs.json` is served and contains all 12 endpoints |
+| A-19 | `/api-docs.json` is served and contains all 13 endpoints |
 | A-20 | Public movie and review responses never contain an email |
 | A-21 | Register, login and every public read work with no token, and also with an expired one |
 | A-22 | A movie deletion that fails returns 500 `INTERNAL_ERROR` with no internal details |
 | A-23 | Two simultaneous deletions of the same movie return one 204 and one 404 |
 | A-24 | `GET /movies` with a filter and a small `limit` returns `meta.total` for all matches, not the page size or the whole collection |
+| A-25 | `PATCH /auth/me` returns 200 with the updated user and no password or hash; `GET /auth/me` then shows the same details |
+| A-26 | `PATCH /auth/me` with a taken username or email returns 409 with the right code |
+| A-27 | `PATCH /auth/me` with `role`, a user id, or an empty body returns 400, and the role stays the same |
+| A-28 | After a password change, login works with the new password and fails with the old one |
+| A-29 | A missing `currentPassword` returns 400, and a wrong one returns 401 `INVALID_CREDENTIALS`. The old password still works after both |
+| A-30 | After a username change, existing movies and reviews show the new username |
 
 ## 18. Assumptions, limits and out of scope
 
@@ -854,9 +899,9 @@ Known limits:
 
 - A movie's owner can remove other people's reviews by deleting the movie, and a deletion that fails midway can remove reviews but keep the movie (section 9).
 - Partial-text search scans the collection, and ratings are calculated on each read. Both suit this size only.
-- A token stays valid until it expires. It cannot be revoked.
+- A token stays valid until it expires. It cannot be revoked, not even by changing the password.
 
-Out of scope: a frontend, image uploads, account editing, account deletion, public user-management endpoints, changing roles, password reset, email verification, refresh tokens, likes or comments on reviews, rate limiting, CORS and deployment.
+Out of scope: a frontend, image uploads, editing another user's account, account deletion, public user-management endpoints, changing roles, password reset, email verification, refresh tokens, likes or comments on reviews, rate limiting, CORS and deployment.
 
 ## 19. Requirements traceability
 
@@ -874,6 +919,7 @@ Out of scope: a frontend, image uploads, account editing, account deletion, publ
 | User management scope | 2.1 |
 | Registration and login | 11.1, 11.2 |
 | Current user's profile | 11.3 |
+| Updating own details (added by the team) | 11.13 |
 | JWT authentication | 5.2 |
 | Roles and permissions | 5.1, 5.3 |
 | Node.js, Express, TypeScript, MongoDB, Mongoose | 3, 15 |
