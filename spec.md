@@ -236,8 +236,6 @@ Indexes: unique `email`; unique `username` with collation `{ locale: 'en', stren
 
 Indexes: unique `{ title: 1, releaseYear: 1, director: 1 }` with collation `{ locale: 'en', strength: 2 }`.
 
-The earliest year is 1888, when the oldest surviving film was made. The upper limit allows announced movies.
-
 **Genre list** (exact spelling): `Action`, `Adventure`, `Animation`, `Biography`, `Comedy`, `Crime`, `Documentary`, `Drama`, `Family`, `Fantasy`, `History`, `Horror`, `Music`, `Musical`, `Mystery`, `Romance`, `Sci-Fi`, `Sport`, `Thriller`, `War`, `Western`.
 
 `averageRating` and `reviewCount` are **not** stored. They exist only in responses.
