@@ -238,7 +238,7 @@ Indexes: unique `email`; unique `username` with collation `{ locale: 'en', stren
 |---|---|---|
 | `_id` | ObjectId | Generated |
 | `title` | String | Required, trimmed, 1–200 characters |
-| `releaseYear` | Number | Required, whole number, 1888 to current year + 5 |
+| `releaseYear` | Number | Required, whole number, 1 to the current year |
 | `genre` | [String] | Required, 1–5 different values from the genre list |
 | `director` | String | Required, trimmed, 1–100 characters |
 | `cast` | [String] | Optional, 0–50 names, each 1–100 characters, default `[]` |
@@ -625,7 +625,7 @@ General rules:
 | `password` (login) | Not empty |
 | `currentPassword` | Not empty. Must be sent together with `password`: either one alone is rejected |
 | `title` | 1–200 characters |
-| `releaseYear` | Whole number, 1888 to current year + 5. The current year is read for each request |
+| `releaseYear` | Whole number, 1 to the current year. The current year is read for each request |
 | `genre` | Array of 1–5 values from the genre list, with no repeats |
 | `director` | 1–100 characters |
 | `cast` | Array of 0–50 names, each 1–100 characters |
@@ -807,7 +807,7 @@ Suggested build order: setup and error handling, authentication, movies, reviews
 | U-3 | `authenticate`: sets `req.user` for a valid token; gives 401 for a missing header, wrong scheme or bad token |
 | U-4 | `validate`: passes on converted data; reports each invalid field |
 | U-5 | Error middleware: formats `AppError`; hides details of unexpected errors |
-| U-6 | Movie validator: required fields, year limits, unknown or repeated genres, unknown fields |
+| U-6 | Movie validator: required fields, negative or future years, unknown or repeated genres, unknown fields |
 | U-7 | Movie `PATCH` validator: rejects an empty body; does not add defaults |
 | U-8 | Review validator: rejects ratings 0, 6, 3.5 and `"5"`; rejects blank content |
 | U-9 | Query validator: applies defaults; rejects limit 101, page 0, `yearFrom` > `yearTo` and repeated parameters |

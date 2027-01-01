@@ -26,7 +26,7 @@ const movieSchema = new Schema<MovieFields>(
       min: MIN_RELEASE_YEAR,
       validate: {
         validator: (year: number) => Number.isInteger(year) && year <= maxReleaseYear(),
-        message: 'releaseYear must be a whole number, at most five years ahead',
+        message: 'releaseYear must be a whole number, not after the current year',
       },
     },
     genre: {
