@@ -80,11 +80,12 @@ tests/  helpers/, unit/, integration/, api/
 
 - JWT in `Authorization: Bearer <token>`, HS256, 1 hour, payload `sub` and `role`.
 - **Public:** `POST /auth/register`, `POST /auth/login`, and all movie and review reads.
-- **Token required:** every movie and review create, update and delete, and `GET /auth/me`.
+- **Token required:** every movie and review create, update and delete, `GET /auth/me` and `PATCH /auth/me`.
+- **Users:** each user may update only their own username, email and password. Nobody can update someone else's, not even an admin. Changing the password requires the current one.
 - **Movies:** creator or admin may update and delete.
 - **Reviews:** only the author may update, not even an admin. Author or admin may delete.
 - Registration always creates a `user`. Admins come only from `seed:admin`.
-- User management means registration, login, JWT, roles, permissions and `GET /auth/me`. Account editing, account deletion and public user-management endpoints are out of scope.
+- User management means registration, login, JWT, roles, permissions, and viewing and updating your own account. Editing another user's account, account deletion and public user-management endpoints are out of scope.
 - Take the user id from the token, never from the request body.
 - Check in this order: 401, 400, 404, 403, 409.
 
