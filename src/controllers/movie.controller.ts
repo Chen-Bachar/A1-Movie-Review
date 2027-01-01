@@ -1,13 +1,24 @@
 import type { RequestHandler } from 'express';
 import * as movieService from '../services/movie.service';
+import { buildPaginationMeta } from '../utils/pagination';
 import { toMovieResponse } from '../utils/serializers';
-import type { CreateMovieInput, UpdateMovieInput } from '../validators/movie.validator';
+import type {
+  CreateMovieInput,
+  ListMoviesQuery,
+  UpdateMovieInput,
+} from '../validators/movie.validator';
 
 // The routes run `validate` first, and `authenticate` wherever `req.user` is used.
 
 interface MovieIdParams {
   movieId: string;
 }
+
+export const listMovies: RequestHandler = async (_req, res) => {
+  const { query } = res.locals.validated as { query: ListMoviesQuery };
+  const { movies, total } = await movieService.listMovies(query);
+  res.json({ data: movies.map(toMovieResponse), meta: buildPaginationMeta(query, total) });
+};
 
 export const createMovie: RequestHandler = async (req, res) => {
   const { body } = res.locals.validated as { body: CreateMovieInput };

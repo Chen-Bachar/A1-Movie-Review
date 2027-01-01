@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { GENRES } from '../constants/genres';
 import { MIN_RELEASE_YEAR, maxReleaseYear } from '../constants/releaseYear';
+import { paginationSchema, queryInteger } from './common.validator';
 
 // No defaults here, because updates share these fields and must leave unsent ones unchanged.
 const movieFields = {
@@ -33,3 +34,31 @@ export const updateMovieSchema = z
 
 export type CreateMovieInput = z.infer<typeof createMovieSchema>;
 export type UpdateMovieInput = z.infer<typeof updateMovieSchema>;
+export type ListMoviesQuery = z.infer<typeof listMoviesQuerySchema>;
+
+const searchText = z.string().trim().min(1).max(100);
+
+const minRating = z
+  .string()
+  .regex(/^\d+(\.\d+)?$/, 'Must be a number')
+  .transform(Number)
+  .pipe(z.number().min(1).max(5));
+
+export const listMoviesQuerySchema = paginationSchema
+  .extend({
+    title: searchText.optional(),
+    genre: z.enum(GENRES).optional(),
+    director: searchText.optional(),
+    cast: searchText.optional(),
+    yearFrom: queryInteger(0).optional(),
+    yearTo: queryInteger(0).optional(),
+    minRating: minRating.optional(),
+    sortBy: z
+      .enum(['createdAt', 'title', 'releaseYear', 'averageRating', 'reviewCount'])
+      .default('createdAt'),
+    order: z.enum(['asc', 'desc']).default('desc'),
+  })
+  .refine(
+    ({ yearFrom, yearTo }) => yearFrom === undefined || yearTo === undefined || yearFrom <= yearTo,
+    { path: ['yearTo'], message: 'Must not be before yearFrom' },
+  );

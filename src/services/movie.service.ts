@@ -3,9 +3,14 @@ import { Movie, type MovieFields } from '../models/movie.model';
 import { Review } from '../models/review.model';
 import { AppError } from '../utils/AppError';
 import { getDuplicateKeyFields } from '../utils/duplicateKey';
+import { escapeRegex } from '../utils/escapeRegex';
 import type { AuthUser } from '../utils/jwt';
 import type { toMovieResponse } from '../utils/serializers';
-import type { CreateMovieInput, UpdateMovieInput } from '../validators/movie.validator';
+import type {
+  CreateMovieInput,
+  ListMoviesQuery,
+  UpdateMovieInput,
+} from '../validators/movie.validator';
 
 type MovieWithRatings = Parameters<typeof toMovieResponse>[0];
 
@@ -39,6 +44,61 @@ const addRatings: PipelineStage[] = [
   },
   { $unset: 'reviews' },
 ];
+
+/** `total` counts every movie that matches the filters, not only the ones on this page. */
+export async function listMovies(
+  query: ListMoviesQuery,
+): Promise<{ movies: MovieWithRatings[]; total: number }> {
+  const { page, limit, sortBy, order, minRating } = query;
+  const direction = order === 'asc' ? 1 : -1;
+  // This runs after `addRatings`, so it compares the rounded value that clients see.
+  const ratingFilter: PipelineStage[] =
+    minRating === undefined ? [] : [{ $match: { averageRating: { $gte: minRating } } }];
+
+  const [result] = await Movie.aggregate<{
+    movies: unknown[];
+    total: { count: number }[];
+  }>([
+    { $match: buildFilter(query) },
+    ...addRatings,
+    ...ratingFilter,
+    {
+      $facet: {
+        // MongoDB sorts null first in ascending order, so unrated movies count as lowest.
+        movies: [
+          { $sort: { [sortBy]: direction, _id: direction } },
+          { $skip: (page - 1) * limit },
+          { $limit: limit },
+        ],
+        total: [{ $count: 'count' }],
+      },
+    },
+    // Strength 2 makes sorting by title ignore letter case.
+  ]).collation({ locale: 'en', strength: 2 });
+
+  const movies = await Movie.populate<MovieWithRatings>(result?.movies ?? [], {
+    path: 'createdBy',
+    select: 'username',
+  });
+  return { movies, total: result?.total[0]?.count ?? 0 };
+}
+
+/** The filters on stored fields. They run first, so fewer ratings need calculating. */
+function buildFilter({ title, genre, director, cast, yearFrom, yearTo }: ListMoviesQuery) {
+  const contains = (text: string) => new RegExp(escapeRegex(text), 'i');
+  return {
+    ...(title && { title: contains(title) }),
+    ...(genre && { genre }),
+    ...(director && { director: contains(director) }),
+    ...(cast && { cast: contains(cast) }),
+    ...((yearFrom !== undefined || yearTo !== undefined) && {
+      releaseYear: {
+        ...(yearFrom !== undefined && { $gte: yearFrom }),
+        ...(yearTo !== undefined && { $lte: yearTo }),
+      },
+    }),
+  };
+}
 
 export async function getMovie(movieId: string): Promise<MovieWithRatings> {
   const movies = await Movie.aggregate([

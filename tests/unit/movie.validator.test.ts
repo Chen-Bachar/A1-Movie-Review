@@ -1,5 +1,9 @@
 import type { ZodType } from 'zod';
-import { createMovieSchema, updateMovieSchema } from '../../src/validators/movie.validator';
+import {
+  createMovieSchema,
+  listMoviesQuerySchema,
+  updateMovieSchema,
+} from '../../src/validators/movie.validator';
 
 const validMovie = {
   title: 'Arrival',
@@ -163,5 +167,88 @@ describe('updateMovieSchema', () => {
 
   it.each(UNKNOWN_FIELDS)('rejects the unknown field %s', (field) => {
     expect(updateMovieSchema.safeParse({ title: 'Arrival', [field]: 'x' }).success).toBe(false);
+  });
+});
+
+describe('listMoviesQuerySchema', () => {
+  const defaults = { page: 1, limit: 10, sortBy: 'createdAt', order: 'desc' };
+
+  it('applies the defaults', () => {
+    expect(listMoviesQuerySchema.parse({})).toStrictEqual(defaults);
+  });
+
+  it('accepts every parameter and converts the numbers', () => {
+    const query = {
+      title: ' Arr ',
+      genre: 'Sci-Fi',
+      director: 'Villeneuve',
+      cast: 'Amy',
+      yearFrom: '2010',
+      yearTo: '2020',
+      minRating: '3.5',
+      sortBy: 'averageRating',
+      order: 'asc',
+      page: '2',
+      limit: '100',
+    };
+
+    expect(listMoviesQuerySchema.parse(query)).toStrictEqual({
+      ...query,
+      title: 'Arr',
+      yearFrom: 2010,
+      yearTo: 2020,
+      minRating: 3.5,
+      page: 2,
+      limit: 100,
+    });
+  });
+
+  it.each([
+    { yearFrom: '0' },
+    { yearFrom: '2016', yearTo: '2016' },
+    { yearTo: '3000' },
+    { minRating: '1' },
+    { minRating: '5' },
+    { title: 'a'.repeat(100) },
+    { sortBy: 'title' },
+    { sortBy: 'releaseYear' },
+    { sortBy: 'reviewCount' },
+  ])('accepts %j', (query) => {
+    expect(listMoviesQuerySchema.safeParse(query).success).toBe(true);
+  });
+
+  it.each([
+    ['limit', { limit: '101' }],
+    ['page', { page: '0' }],
+    ['yearTo', { yearFrom: '2020', yearTo: '2010' }],
+    ['yearFrom', { yearFrom: '-1' }],
+    ['yearTo', { yearTo: '-1' }],
+    ['yearFrom', { yearFrom: '2016.5' }],
+    ['yearFrom', { yearFrom: '' }],
+    ['minRating', { minRating: '0.9' }],
+    ['minRating', { minRating: '5.1' }],
+    ['minRating', { minRating: '' }],
+    ['minRating', { minRating: 'abc' }],
+    ['title', { title: '   ' }],
+    ['director', { director: 'a'.repeat(101) }],
+    ['cast', { cast: '' }],
+    ['genre', { genre: 'drama' }],
+    ['sortBy', { sortBy: 'director' }],
+    ['order', { order: 'up' }],
+  ])('rejects an invalid %s (%j)', (field, query) => {
+    expect(invalidFields(listMoviesQuerySchema, query)).toEqual([field]);
+  });
+
+  it.each(['title', 'genre', 'director', 'cast', 'yearFrom', 'minRating', 'sortBy', 'page'])(
+    'rejects a repeated %s',
+    (field) => {
+      const value = { genre: 'Drama', sortBy: 'title' }[field] ?? '2';
+
+      expect(invalidFields(listMoviesQuerySchema, { [field]: [value, value] })).toEqual([field]);
+    },
+  );
+
+  it('rejects unknown parameters', () => {
+    expect(listMoviesQuerySchema.safeParse({ year: '2016' }).success).toBe(false);
   });
 });
