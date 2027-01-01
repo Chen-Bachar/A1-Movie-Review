@@ -1,5 +1,11 @@
 import { Router } from 'express';
-import { createMovie, getMovie, listMovies, updateMovie } from '../controllers/movie.controller';
+import {
+  createMovie,
+  deleteMovie,
+  getMovie,
+  listMovies,
+  updateMovie,
+} from '../controllers/movie.controller';
 import { authenticate } from '../middleware/authenticate';
 import { validate } from '../middleware/validate';
 import { movieIdParamsSchema } from '../validators/common.validator';
@@ -203,4 +209,38 @@ movieRouter.patch(
   authenticate,
   validate({ params: movieIdParamsSchema, body: updateMovieSchema }),
   updateMovie,
+);
+
+/**
+ * @openapi
+ * /movies/{movieId}:
+ *   delete:
+ *     summary: Delete a movie and all of its reviews
+ *     description: >-
+ *       Only the movie's creator or an admin. Warning: this permanently deletes the movie
+ *       and all of its reviews, including reviews written by other users. There is no undo.
+ *     tags: [Movies]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - $ref: '#/components/parameters/MovieId'
+ *     responses:
+ *       204:
+ *         description: The movie and its reviews were deleted
+ *       400:
+ *         $ref: '#/components/responses/BadRequest'
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         $ref: '#/components/responses/Forbidden'
+ *       404:
+ *         $ref: '#/components/responses/NotFound'
+ *       500:
+ *         $ref: '#/components/responses/InternalError'
+ */
+movieRouter.delete(
+  '/:movieId',
+  authenticate,
+  validate({ params: movieIdParamsSchema }),
+  deleteMovie,
 );
