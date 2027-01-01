@@ -78,6 +78,7 @@ describe('Swagger', () => {
       'PaginationMeta',
       'RegisterRequest',
       'Review',
+      'UpdateAccountRequest',
       'UpdateMovieRequest',
       'UpdateReviewRequest',
       'User',

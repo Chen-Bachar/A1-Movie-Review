@@ -23,6 +23,14 @@ const username = {
 };
 const email = { type: 'string', format: 'email', maxLength: 254, example: 'dana@example.com' };
 
+const newPassword = {
+  type: 'string',
+  format: 'password',
+  minLength: 8,
+  description: 'At most 72 bytes',
+  example: 'correct-horse',
+};
+
 const movieFields = {
   title: { type: 'string', minLength: 1, maxLength: 200, example: 'Arrival' },
   releaseYear: {
@@ -208,13 +216,7 @@ export const openApiDocument = swaggerJsdoc({
           {
             username,
             email,
-            password: {
-              type: 'string',
-              format: 'password',
-              minLength: 8,
-              description: 'At most 72 bytes',
-              example: 'correct-horse',
-            },
+            password: newPassword,
           },
           ['username', 'email', 'password'],
         ),
@@ -225,6 +227,17 @@ export const openApiDocument = swaggerJsdoc({
           },
           ['email', 'password'],
         ),
+        UpdateAccountRequest: partialRequest({
+          username,
+          email,
+          password: { ...newPassword, example: 'new-correct-horse' },
+          currentPassword: {
+            type: 'string',
+            format: 'password',
+            description: 'Required with password, and only allowed with it',
+            example: 'correct-horse',
+          },
+        }),
         CreateMovieRequest: request(movieFields, ['title', 'releaseYear', 'genre', 'director']),
         UpdateMovieRequest: partialRequest(movieFields),
         CreateReviewRequest: request(reviewFields, ['rating', 'content']),
