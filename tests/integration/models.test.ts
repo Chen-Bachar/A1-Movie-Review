@@ -53,11 +53,12 @@ describe('Movie model', () => {
     expect(movie.toObject()).toMatchObject({ cast: [], description: '' });
   });
 
-  it('accepts a release year up to five years ahead', async () => {
-    const latest = new Date().getUTCFullYear() + 5;
+  it('accepts release years from 1 to the current year', async () => {
+    const currentYear = new Date().getUTCFullYear();
 
-    await expect(createMovie({ releaseYear: latest })).resolves.toBeDefined();
-    await expect(createMovie({ releaseYear: latest + 1 })).rejects.toThrow('releaseYear');
+    await expect(createMovie({ releaseYear: 1 })).resolves.toBeDefined();
+    await expect(createMovie({ releaseYear: currentYear })).resolves.toBeDefined();
+    await expect(createMovie({ releaseYear: currentYear + 1 })).rejects.toThrow('releaseYear');
   });
 
   it.each([
@@ -65,7 +66,8 @@ describe('Movie model', () => {
     { title: 'a'.repeat(201) },
     { director: '' },
     { director: 'a'.repeat(101) },
-    { releaseYear: 1887 },
+    { releaseYear: 0 },
+    { releaseYear: -1 },
     { releaseYear: 2016.5 },
     { genre: [] },
     { genre: ['Unknown'] },
