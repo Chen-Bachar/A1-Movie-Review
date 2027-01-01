@@ -46,9 +46,9 @@ route → authenticate → validate → controller → service → model
 
 - Routes: paths, middleware order, Swagger comments. No logic.
 - Controllers: read the request, call one service, send the response. No Mongoose, no permission checks.
-- Services: all business rules and ownership checks. Never touch req/res; throw typed errors with status codes (handled by error middleware).
+- Services: all business rules, ownership, and "owner or admin" checks. Never touch req/res; throw typed errors with status codes (handled by error middleware).
 - Models: schemas and indexes.
-- Middleware: authentication, role checks, validation, errors.
+- Middleware: authentication, role checks for single-role endpoints only (currently none), validation, errors.
 - No repository layer.
 
 ```text
