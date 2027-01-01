@@ -1,5 +1,5 @@
 import { User } from '../models/user.model';
-import type { LoginInput, RegisterInput } from '../validators/auth.validator';
+import type { LoginInput, RegisterInput, UpdateAccountInput } from '../validators/auth.validator';
 import { AppError } from '../utils/AppError';
 import { getDuplicateKeyFields } from '../utils/duplicateKey';
 import { signToken, unauthorized } from '../utils/jwt';
@@ -20,7 +20,7 @@ export async function login({ email, password }: LoginInput) {
   const user = await User.findOne({ email }).select('+passwordHash');
   // One error for both cases, so the response does not reveal which emails have accounts.
   if (!user || !(await verifyPassword(password, user.passwordHash))) {
-    throw new AppError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect');
+    throw invalidCredentials('Email or password is incorrect');
   }
   return { token: signToken({ id: user.id, role: user.role }), user: toUserResponse(user) };
 }
@@ -29,6 +29,34 @@ export async function getCurrentUser(userId: string) {
   const user = await User.findById(userId);
   if (!user) throw unauthorized();
   return toUserResponse(user);
+}
+
+/** Updates only the fields that were sent. If any part is rejected, nothing is saved. */
+export async function updateCurrentUser(
+  userId: string,
+  { password, currentPassword = '', ...changes }: UpdateAccountInput,
+) {
+  const user = await User.findById(userId).select('+passwordHash');
+  if (!user) throw unauthorized();
+
+  if (password !== undefined) {
+    // The validator requires both together. Without that check, '' would never match a hash.
+    if (!(await verifyPassword(currentPassword, user.passwordHash))) {
+      throw invalidCredentials('Current password is incorrect');
+    }
+    user.passwordHash = await hashPassword(password);
+  }
+
+  user.set(changes);
+  try {
+    return toUserResponse(await user.save());
+  } catch (error) {
+    throw toConflictError(error);
+  }
+}
+
+function invalidCredentials(message: string): AppError {
+  return new AppError(401, 'INVALID_CREDENTIALS', message);
 }
 
 /** Turns a broken unique index into a 409. Any other error is returned unchanged. */

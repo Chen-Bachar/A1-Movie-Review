@@ -2,7 +2,7 @@ import { Router } from 'express';
 import * as authController from '../controllers/auth.controller';
 import { authenticate } from '../middleware/authenticate';
 import { validate } from '../middleware/validate';
-import { loginSchema, registerSchema } from '../validators/auth.validator';
+import { loginSchema, registerSchema, updateAccountSchema } from '../validators/auth.validator';
 
 // Mounted at /api/v1/auth.
 export const authRouter = Router();
@@ -94,3 +94,43 @@ authRouter.post('/login', validate({ body: loginSchema }), authController.login)
  *       500: { $ref: '#/components/responses/InternalError' }
  */
 authRouter.get('/me', authenticate, authController.getMe);
+
+/**
+ * @openapi
+ * /auth/me:
+ *   patch:
+ *     tags: [Auth]
+ *     summary: Update your own account
+ *     description: Send only the fields to change. A new password also needs the current one.
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/UpdateAccountRequest' }
+ *     responses:
+ *       200:
+ *         description: The updated user
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [data]
+ *               properties:
+ *                 data: { $ref: '#/components/schemas/User' }
+ *       400: { $ref: '#/components/responses/BadRequest' }
+ *       401:
+ *         description: The login token is missing, invalid or expired, or currentPassword is wrong
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/Error' }
+ *       409: { $ref: '#/components/responses/Conflict' }
+ *       500: { $ref: '#/components/responses/InternalError' }
+ */
+authRouter.patch(
+  '/me',
+  authenticate,
+  validate({ body: updateAccountSchema }),
+  authController.updateMe,
+);
