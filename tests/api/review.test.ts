@@ -12,6 +12,9 @@ const getReviews = (movieId: string, query = '') =>
   request(app).get(`/api/v1/movies/${movieId}/reviews${query}`);
 const postReview = (movieId: string, body: object) =>
   request(app).post(`/api/v1/movies/${movieId}/reviews`).send(body);
+const patchReview = (reviewId: string, body: object) =>
+  request(app).patch(`/api/v1/reviews/${reviewId}`).send(body);
+const deleteReview = (reviewId: string) => request(app).delete(`/api/v1/reviews/${reviewId}`);
 
 function expectError(res: request.Response, status: number, code: string) {
   expect(res.status).toBe(status);
@@ -172,10 +175,129 @@ describe('GET /movies/:movieId/reviews', () => {
   });
 });
 
+/** Saves a review, and returns the `Authorization` header value for everyone who may try to change it. */
+async function createReviewWithUsers() {
+  const author = await createUser();
+  const review = await createReview({ user: author._id, rating: 4 });
+  return {
+    review,
+    author: bearerToken(author),
+    otherUser: bearerToken(await createUser()),
+    admin: bearerToken(await createUser({ role: 'admin' })),
+  };
+}
+
+describe('PATCH /reviews/:reviewId', () => {
+  it('returns 200 with the updated review for the author', async () => {
+    const { review, author } = await createReviewWithUsers();
+    const list = await getReviews(review.movie.toString());
+    const [before] = (list.body as { data: object[] }).data;
+
+    const res = await patchReview(review.id, { rating: 2 }).set('Authorization', author);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      data: { ...before, rating: 2, updatedAt: expect.any(String) as string },
+    });
+  });
+
+  it.each(['otherUser', 'admin'] as const)(
+    'returns 403 for %s, and changes nothing',
+    async (who) => {
+      const { review, ...users } = await createReviewWithUsers();
+
+      const res = await patchReview(review.id, { rating: 1 }).set('Authorization', users[who]);
+
+      expectError(res, 403, 'FORBIDDEN');
+      expect((await Review.findById(review.id))?.rating).toBe(4);
+    },
+  );
+
+  it('returns 400 for an empty body', async () => {
+    const { review, author } = await createReviewWithUsers();
+
+    const res = await patchReview(review.id, {}).set('Authorization', author);
+
+    expectError(res, 400, 'VALIDATION_ERROR');
+  });
+});
+
+describe('DELETE /reviews/:reviewId', () => {
+  it.each(['author', 'admin'] as const)('returns 204 with no body for %s', async (who) => {
+    const { review, ...users } = await createReviewWithUsers();
+
+    const res = await deleteReview(review.id).set('Authorization', users[who]);
+
+    expect(res.status).toBe(204);
+    expect(res.text).toBe('');
+    expect(await Review.countDocuments()).toBe(0);
+  });
+
+  it('returns 403 for another user, and deletes nothing', async () => {
+    const { review, otherUser } = await createReviewWithUsers();
+
+    expectError(await deleteReview(review.id).set('Authorization', otherUser), 403, 'FORBIDDEN');
+    expect(await Review.countDocuments()).toBe(1);
+  });
+
+  it('returns 404 the second time', async () => {
+    const { review, author } = await createReviewWithUsers();
+    await deleteReview(review.id).set('Authorization', author);
+
+    const res = await deleteReview(review.id).set('Authorization', author);
+
+    expectError(res, 404, 'REVIEW_NOT_FOUND');
+  });
+});
+
+describe('PATCH and DELETE /reviews/:reviewId', () => {
+  it('return 400 for a malformed id, and 404 for an unknown one', async () => {
+    const authorization = bearerToken(await createUser());
+
+    for (const send of [() => patchReview('abc', { rating: 1 }), () => deleteReview('abc')]) {
+      expectError(await send().set('Authorization', authorization), 400, 'VALIDATION_ERROR');
+    }
+    for (const send of [
+      () => patchReview(UNKNOWN_ID, { rating: 1 }),
+      () => deleteReview(UNKNOWN_ID),
+    ]) {
+      expectError(await send().set('Authorization', authorization), 404, 'REVIEW_NOT_FOUND');
+    }
+  });
+
+  it('check the login first, then the input, then the permission', async () => {
+    const { review, otherUser } = await createReviewWithUsers();
+    const invalidBody = { rating: 6 };
+
+    expectError(await patchReview(review.id, invalidBody), 401, 'UNAUTHORIZED');
+    expectError(await deleteReview('abc'), 401, 'UNAUTHORIZED');
+    expectError(
+      await patchReview(review.id, invalidBody).set('Authorization', otherUser),
+      400,
+      'VALIDATION_ERROR',
+    );
+  });
+
+  it("change the movie's rating immediately", async () => {
+    const { review, author } = await createReviewWithUsers();
+    const getMovie = () => request(app).get(`/api/v1/movies/${review.movie.toString()}`);
+
+    await patchReview(review.id, { rating: 2 }).set('Authorization', author);
+    expect((await getMovie()).body).toMatchObject({ data: { averageRating: 2, reviewCount: 1 } });
+
+    await deleteReview(review.id).set('Authorization', author);
+    expect((await getMovie()).body).toMatchObject({
+      data: { averageRating: null, reviewCount: 0 },
+    });
+  });
+});
+
 describe('Swagger for reviews', () => {
   it.each([
     ['/movies/{movieId}/reviews', 'get', ['200', '400', '404', '500'], false],
     ['/movies/{movieId}/reviews', 'post', ['201', '400', '401', '404', '409', '500'], true],
+    ['/reviews/{reviewId}', 'patch', ['200', '400', '401', '403', '404', '500'], true],
+    ['/reviews/{reviewId}', 'delete', ['204', '400', '401', '403', '404', '500'], true],
   ])('documents %s %s', async (path, method, statuses, isProtected) => {
     const res = await request(app).get('/api-docs.json');
     const { paths } = res.body as {

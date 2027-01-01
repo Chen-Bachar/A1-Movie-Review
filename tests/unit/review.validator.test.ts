@@ -1,4 +1,4 @@
-import { createReviewSchema } from '../../src/validators/review.validator';
+import { createReviewSchema, updateReviewSchema } from '../../src/validators/review.validator';
 
 const validReview = { rating: 5, content: 'Thoughtful and beautifully shot.' };
 
@@ -60,5 +60,24 @@ describe('createReviewSchema', () => {
     const body = { ...validReview, [field]: '676c0a1f2b3c4d5e6f708091' };
 
     expect(createReviewSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('updateReviewSchema', () => {
+  it.each([{ rating: 4 }, { content: 'Better the second time.' }, validReview])(
+    'accepts %j, and adds no other fields',
+    (body) => {
+      expect(updateReviewSchema.parse(body)).toEqual(body);
+    },
+  );
+
+  it.each([
+    ['an empty body', {}],
+    ['a rating that breaks the rules', { rating: 6 }],
+    ['content of only spaces', { content: '   ' }],
+    ['null', { rating: 4, content: null }],
+    ['an unknown field', { rating: 4, movie: '676c0b2f2b3c4d5e6f708092' }],
+  ])('rejects %s', (_case, body) => {
+    expect(updateReviewSchema.safeParse(body).success).toBe(false);
   });
 });
