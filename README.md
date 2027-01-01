@@ -14,6 +14,8 @@ You need Node.js 26 and MongoDB 8.
 3. Set `JWT_SECRET` to a random string of at least 32 characters. `.env.example` shows a command that makes one.
 4. Start the server: `npm run dev`
 
+To create an admin, set `ADMIN_USERNAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env`, then run `npm run seed:admin`. It is safe to run again.
+
 The API documentation is at <http://localhost:3000/api-docs>.
 
 ## Commands
@@ -22,6 +24,7 @@ The API documentation is at <http://localhost:3000/api-docs>.
 |---|---|
 | `npm run dev` | Start and reload on changes |
 | `npm run build`, then `npm start` | Compile, then run the compiled version |
+| `npm run seed:admin` | Create the admin from `.env` |
 | `npm test` | Run all tests |
 | `npm run test:unit` | Run unit tests |
 | `npm run test:integration` | Run integration tests |
