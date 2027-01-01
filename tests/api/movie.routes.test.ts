@@ -3,6 +3,7 @@ import request from 'supertest';
 import { app } from '../../src/app';
 import { getEnv } from '../../src/config/env';
 import { Movie } from '../../src/models/movie.model';
+import { Review } from '../../src/models/review.model';
 import { bearerToken, createMovie, createReview, createUser } from '../helpers/builders';
 import { clearTestDatabase, startTestDatabase, stopTestDatabase } from '../helpers/database';
 
@@ -226,12 +227,86 @@ describe('PATCH /api/v1/movies/:movieId', () => {
   });
 });
 
+describe('DELETE /api/v1/movies/:movieId', () => {
+  async function remove(movieId: string, user?: Parameters<typeof bearerToken>[0]) {
+    const req = request(app).delete(`/api/v1/movies/${movieId}`);
+    return user ? req.set('Authorization', bearerToken(user)) : req;
+  }
+
+  it('returns 204 to the creator, and the movie is gone', async () => {
+    const creator = await createUser();
+    const movie = await createMovie({ createdBy: creator._id });
+    await createReview({ movie: movie._id });
+
+    const res = await remove(movie.id, creator);
+
+    expect(res.status).toBe(204);
+    expect(res.text).toBe('');
+    expectError(await request(app).get(`/api/v1/movies/${movie.id}`), 404, 'MOVIE_NOT_FOUND');
+    expect(await Review.countDocuments()).toBe(0);
+  });
+
+  it('returns 204 to an admin', async () => {
+    const movie = await createMovie();
+
+    const res = await remove(movie.id, await createUser({ role: 'admin' }));
+
+    expect(res.status).toBe(204);
+  });
+
+  it('returns 403 to another user and deletes nothing', async () => {
+    const movie = await createMovie();
+    await createReview({ movie: movie._id });
+
+    expectError(await remove(movie.id, await createUser()), 403, 'FORBIDDEN');
+    expect(await Movie.countDocuments()).toBe(1);
+    expect(await Review.countDocuments()).toBe(1);
+  });
+
+  it('returns 401 without a token', async () => {
+    const movie = await createMovie();
+
+    expectError(await remove(movie.id), 401, 'UNAUTHORIZED');
+  });
+
+  it('returns 400 for a malformed id and 404 for an unknown one', async () => {
+    const user = await createUser();
+
+    expectError(await remove('123', user), 400, 'VALIDATION_ERROR');
+    expectError(await remove(UNKNOWN_ID, user), 404, 'MOVIE_NOT_FOUND');
+  });
+
+  it('returns 500 with no internal details when the deletion fails', async () => {
+    const creator = await createUser();
+    const movie = await createMovie({ createdBy: creator._id });
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest.spyOn(Movie, 'findByIdAndDelete').mockRejectedValueOnce(new Error('secret detail'));
+
+    const res = await remove(movie.id, creator);
+
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({
+      error: { code: 'INTERNAL_ERROR', message: 'Something went wrong' },
+    });
+  });
+
+  it('gives one 204 and one 404 to two deletions sent together', async () => {
+    const creator = await createUser();
+    const movie = await createMovie({ createdBy: creator._id });
+
+    const results = await Promise.all([remove(movie.id, creator), remove(movie.id, creator)]);
+
+    expect(results.map((res) => res.status).sort()).toEqual([204, 404]);
+  });
+});
+
 describe('Swagger', () => {
   it.each([
     ['/movies', 'get', ['200', '400', '500']],
     ['/movies', 'post', ['201', '400', '401', '409', '500']],
     ['/movies/{movieId}', 'get', ['200', '400', '404', '500']],
     ['/movies/{movieId}', 'patch', ['200', '400', '401', '403', '404', '409', '500']],
+    ['/movies/{movieId}', 'delete', ['204', '400', '401', '403', '404', '500']],
   ])('documents every status of %s %s', async (path, method, statuses) => {
     const res = await request(app).get('/api-docs.json');
     const { paths } = res.body as {
