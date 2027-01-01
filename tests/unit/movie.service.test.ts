@@ -1,7 +1,14 @@
 import { mongo, Types } from 'mongoose';
 import type { Role } from '../../src/constants/roles';
 import { Movie } from '../../src/models/movie.model';
-import { createMovie, getMovie, listMovies, updateMovie } from '../../src/services/movie.service';
+import { Review } from '../../src/models/review.model';
+import {
+  createMovie,
+  deleteMovie,
+  getMovie,
+  listMovies,
+  updateMovie,
+} from '../../src/services/movie.service';
 
 const movieId = '676c0b2f2b3c4d5e6f708092';
 const creatorId = '676c0a1f2b3c4d5e6f708091';
@@ -241,5 +248,101 @@ describe('listMovies', () => {
     );
     expect(ratingAt).toBeGreaterThan(-1);
     expect(filterAt).toBeGreaterThan(ratingAt);
+  });
+});
+
+describe('deleteMovie', () => {
+  const creator = { id: creatorId, role: 'user' as Role };
+  const notFound = { status: 404, code: 'MOVIE_NOT_FOUND' };
+
+  /** Mocks the deletes, and records the order in which they run. */
+  function mockDeletes() {
+    const steps: string[] = [];
+    const reviews = jest.spyOn(Review, 'deleteMany').mockImplementation((() => {
+      steps.push('reviews');
+      return Promise.resolve({ deletedCount: 1 });
+    }) as never);
+    const movie = jest.spyOn(Movie, 'findByIdAndDelete').mockImplementation((() => {
+      steps.push('movie');
+      return Promise.resolve({ _id: movieId });
+    }) as never);
+    return { steps, reviews, movie };
+  }
+
+  it('deletes the reviews, then the movie, then the reviews again', async () => {
+    mockStoredMovie();
+    const { steps, reviews, movie } = mockDeletes();
+
+    await deleteMovie(movieId, creator);
+
+    expect(steps).toEqual(['reviews', 'movie', 'reviews']);
+    expect(reviews.mock.calls).toEqual([[{ movie: movieId }], [{ movie: movieId }]]);
+    expect(movie).toHaveBeenCalledWith(movieId);
+  });
+
+  it('lets an admin delete a movie of another user', async () => {
+    mockStoredMovie();
+    const { steps } = mockDeletes();
+
+    await deleteMovie(movieId, { id: otherUserId, role: 'admin' });
+
+    expect(steps).toHaveLength(3);
+  });
+
+  it('gives 403 to another user and deletes nothing', async () => {
+    mockStoredMovie();
+    const { steps } = mockDeletes();
+
+    await expect(deleteMovie(movieId, { id: otherUserId, role: 'user' })).rejects.toMatchObject({
+      status: 403,
+      code: 'FORBIDDEN',
+    });
+    expect(steps).toEqual([]);
+  });
+
+  it('gives 404 and deletes nothing when the movie does not exist', async () => {
+    mockStoredMovie(null);
+    const { steps } = mockDeletes();
+
+    await expect(deleteMovie(movieId, creator)).rejects.toMatchObject(notFound);
+    expect(steps).toEqual([]);
+  });
+
+  it('keeps the movie when deleting its reviews fails', async () => {
+    mockStoredMovie();
+    const { reviews, movie } = mockDeletes();
+    const error = new Error('connection lost');
+    reviews.mockRejectedValueOnce(error);
+
+    await expect(deleteMovie(movieId, creator)).rejects.toBe(error);
+    expect(movie).not.toHaveBeenCalled();
+  });
+
+  it('passes on the error when deleting the movie fails', async () => {
+    mockStoredMovie();
+    const { movie } = mockDeletes();
+    const error = new Error('connection lost');
+    movie.mockRejectedValueOnce(error);
+
+    await expect(deleteMovie(movieId, creator)).rejects.toBe(error);
+  });
+
+  it('still succeeds, and logs the error, when the second review cleanup fails', async () => {
+    mockStoredMovie();
+    const { reviews } = mockDeletes();
+    const error = new Error('connection lost');
+    reviews.mockResolvedValueOnce({ deletedCount: 1 } as never).mockRejectedValueOnce(error);
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(deleteMovie(movieId, creator)).resolves.toBeUndefined();
+    expect(log).toHaveBeenCalledWith(expect.any(String), error);
+  });
+
+  it('gives 404 when another request deleted the movie first', async () => {
+    mockStoredMovie();
+    const { movie } = mockDeletes();
+    movie.mockResolvedValueOnce(null);
+
+    await expect(deleteMovie(movieId, creator)).rejects.toMatchObject(notFound);
   });
 });
