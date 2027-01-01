@@ -1,4 +1,8 @@
-import { loginSchema, registerSchema } from '../../src/validators/auth.validator';
+import {
+  loginSchema,
+  registerSchema,
+  updateAccountSchema,
+} from '../../src/validators/auth.validator';
 
 const validUser = { username: 'dana', email: 'dana@example.com', password: 'correct-horse' };
 
@@ -83,5 +87,49 @@ describe('loginSchema', () => {
     ['an unknown field', { ...credentials, username: 'dana' }],
   ])('rejects %s', (_case, body) => {
     expect(loginSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('updateAccountSchema', () => {
+  const passwords = { password: 'new-correct-horse', currentPassword: 'correct-horse' };
+
+  it.each([
+    ['a username', { username: 'dana_k' }],
+    ['an email', { email: 'new@example.com' }],
+    ['both passwords', passwords],
+    ['everything together', { username: 'dana_k', email: 'new@example.com', ...passwords }],
+  ])('accepts %s, and adds no other fields', (_case, body) => {
+    expect(updateAccountSchema.parse(body)).toEqual(body);
+  });
+
+  it('converts the username and email the same way as registration', () => {
+    expect(updateAccountSchema.parse({ username: ' dana_k ', email: ' New@Example.COM ' })).toEqual(
+      {
+        username: 'dana_k',
+        email: 'new@example.com',
+      },
+    );
+  });
+
+  it.each([
+    ['an empty body', {}],
+    ['role', { username: 'dana_k', role: 'admin' }],
+    ['a user id', { username: 'dana_k', id: '676c0a1f2b3c4d5e6f708091' }],
+    ['null', { username: null }],
+    ['a username that breaks the rules', { username: 'ab' }],
+    ['an email that breaks the rules', { email: 'dana' }],
+    ['a new password that breaks the rules', { ...passwords, password: 'short' }],
+    ['an empty current password', { ...passwords, currentPassword: '' }],
+  ])('rejects %s', (_case, body) => {
+    expect(updateAccountSchema.safeParse(body).success).toBe(false);
+  });
+
+  it.each([
+    ['password', 'currentPassword'],
+    ['currentPassword', 'password'],
+  ] as const)('rejects %s alone, and names %s as missing', (sent, missing) => {
+    const result = updateAccountSchema.safeParse({ username: 'dana_k', [sent]: passwords[sent] });
+
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([[missing]]);
   });
 });

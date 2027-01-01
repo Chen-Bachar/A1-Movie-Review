@@ -37,5 +37,23 @@ export const loginSchema = z.strictObject({
   password: z.string().min(1, 'Password is required'),
 });
 
+export const updateAccountSchema = z
+  .strictObject({
+    username: usernameSchema.optional(),
+    email: emailSchema.optional(),
+    password: newPasswordSchema.optional(),
+    currentPassword: z.string().min(1, 'Current password is required').optional(),
+  })
+  .refine((body) => Object.keys(body).length > 0, 'At least one field is required')
+  .refine((body) => body.password === undefined || body.currentPassword !== undefined, {
+    path: ['currentPassword'],
+    message: 'The current password is required to change the password',
+  })
+  .refine((body) => body.currentPassword === undefined || body.password !== undefined, {
+    path: ['password'],
+    message: 'A new password is required when the current password is sent',
+  });
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type UpdateAccountInput = z.infer<typeof updateAccountSchema>;
